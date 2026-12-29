@@ -20,7 +20,8 @@ How it decides:
      USB sticks that say that they are removable stay writable, and so do the disks named in
      /etc/ps4-server/writable-disks, one /dev/disk/by-id/... in each line. The disk of a PlayStation
      and its partitions are locked even if they are named there.
-  3. A USB disk that holds the root is left alone: all of it belongs to this Linux.
+  3. A disk that holds the root and is not the one of a PlayStation is left alone: all of it, with
+     its /boot and its swap, belongs to this Linux. That is a USB disk, or one with other partitions.
   4. The console's own disk, when it holds the root, is locked around it. What the root is mounted from
      stays writable. What it only reaches through device-mapper can be locked, because a map
      that is already open keeps writing: the kernel only refuses what is written to the disk by its name.
@@ -138,6 +139,10 @@ class System:
     def is_linux_usb(self, disk):
         return self.is_usb(disk) and not self.is_playstation(disk)
 
+    def is_whole_linux(self, disk):
+        """For a disk that holds the root. Without partitions to look at there is no way to know, unless it is on USB."""
+        return self.is_linux_usb(disk) or (bool(self.partitions(disk)) and not self.is_playstation(disk))
+
     def is_optical(self, disk):
         return disk.startswith("sr") or self.attribute(disk, "device/type") == str(OPTICAL)
 
@@ -201,6 +206,15 @@ class System:
 
     def remount_read_only(self, place):
         return subprocess.run(["mount", "-o", "remount,ro", place], capture_output=True).returncode == 0
+
+    def swaps(self):
+        """The devices that memory goes to when it is full. A file for swap counts as its mount does."""
+        lines = read(self.file("/proc/swaps")).split("\n")[1:]
+        found = [self.by_path(unescape(line.split()[0])) for line in lines if line.strip()]
+        return [name for name in found if name]
+
+    def stop_swap(self, name):
+        return subprocess.run(["swapoff", self.file(f"/dev/{name}")], capture_output=True).returncode == 0
 
     def is_read_only(self, name):
         return self.attribute(name, "ro") == "1"
@@ -311,7 +325,7 @@ def decide(system, allowed=()):
         decide_disk(system, plan, disk, chain, root_disks, exceptions)
     decide_stacked(system, plan, chain, exceptions)
     plan.under_root = [name for name in plan.lock if name in chain]
-    if plan.place == "internal":
+    if not all(system.is_whole_linux(disk) for disk in root_disks):
         plan.exposed = [name for name, needs_name in chain.items() if needs_name and name != plan.root]
     for name in plan.exposed:
         plan.warnings.append(f"{system.label(name)} stays writable, because this Linux is mounted from it. "
@@ -326,8 +340,8 @@ def decide_disk(system, plan, disk, chain, root_disks, exceptions):
     everything = [*system.partitions(disk), disk]
     if system.is_optical(disk):
         return
-    if disk in root_disks and system.is_linux_usb(disk):
-        plan.keep.update(dict.fromkeys(everything, "USB disk of this Linux"))
+    if disk in root_disks and system.is_whole_linux(disk):
+        plan.keep.update(dict.fromkeys(everything, "the disk of this Linux"))
         return
     # Some SATA ports also call their disk removable, so the flag only counts on USB.
     if system.is_linux_usb(disk) and system.attribute(disk, "removable") == "1":
@@ -379,6 +393,10 @@ def apply(system, plan):
         if name in plan.lock and can_write and not system.remount_read_only(place):
             problems.append(f"{place} was already mounted for writing from {system.label(name)}, and it is in use. "
                             "Its files can still change: close what uses it and unmount it")
+    # The kernel goes on writing swap to a disk that is read-only.
+    for name in system.swaps():
+        if name in plan.lock and not system.stop_swap(name):
+            problems.append(f"{system.label(name)} is in use as swap, and Linux writes there although it is locked. Close programs and repeat")
     for name in plan.lock:
         if system.is_read_only(name):
             continue
@@ -414,19 +432,20 @@ def writable_disks(path):
 
 def fstab_problems(system, plan):
     """Lines of /etc/fstab that ask to write to a locked disk, and that stop the whole start-up if
-    they fail. With "nofail" or "noauto" they do not."""
+    they fail. With "nofail" or "noauto" they do not. Swap does not fail: it writes there."""
     found = []
     folders = {"UUID": "by-uuid", "LABEL": "by-label", "PARTUUID": "by-partuuid", "PARTLABEL": "by-partlabel", "ID": "by-id"}
     for line in read(system.file("/etc/fstab")).split("\n"):
         fields = line.split()
         if len(fields) < 4 or fields[0].startswith("#"):
             continue
-        source, place, _, options = fields[:4]
+        source, place, kind_of_mount, options = fields[:4]
         kind, equals, value = source.partition("=")
         path = f"/dev/disk/{folders[kind]}/{value.strip(chr(34))}" if equals and kind in folders else source
         options = options.split(",")
         name = system.by_path(unescape(path)) if path.startswith("/dev/") else None
-        if name in plan.lock and not {"noauto", "nofail", "ro"} & set(options):
+        harmless = {"noauto"} if kind_of_mount == "swap" else {"noauto", "nofail", "ro"}
+        if name in plan.lock and not harmless & set(options):
             found.append(f"{unescape(place)} ({source})")
     return found
 

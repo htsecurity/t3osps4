@@ -21,8 +21,9 @@ class FakeSystem(guard.System):
         self.paths = {}        # name in /dev -> device
         self.mount_lines = []
         self.remounted = []
+        self.stopped = []
         self.refuse = set()    # devices that do not accept the order
-        self.busy = set()      # places that cannot become read-only
+        self.busy = set()      # places that cannot become read-only, and swaps that cannot stop
         self.drags = {}        # device -> others that become read-only with it
         for name in ("sys/class/block", "sys/dev/block", "proc/self"):
             (self.folder / name).mkdir(parents=True)
@@ -86,6 +87,9 @@ class FakeSystem(guard.System):
                                 f"{'rw' if write_access else 'ro'},errors=remount-ro")
         write(self.folder / "proc/self/mountinfo", "\n".join(self.mount_lines) + "\n")
 
+    def swap(self, *paths):
+        write(self.folder / "proc/swaps", "\n".join(["Filename Type Size Used Priority", *(f"{path} partition 1000 0 -2" for path in paths)]) + "\n")
+
     # What the real one asks the kernel
 
     def loop_file_device(self, name):
@@ -103,6 +107,10 @@ class FakeSystem(guard.System):
     def remount_read_only(self, place):
         self.remounted.append(place)
         return place not in self.busy
+
+    def stop_swap(self, name):
+        self.stopped.append(name)
+        return name not in self.busy
 
     def locked(self):
         return {name for name in os.listdir(self.block) if self.is_read_only(name)}

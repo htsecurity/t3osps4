@@ -28,7 +28,7 @@ guard_check() {
   guard_asks check-list "PS4_WRITABLE_DISKS cannot have the console's own disk, nor a part of it. Nothing has been changed." \
     "Take it out of PS4_WRITABLE_DISKS."
   guard_asks check-fstab "the next start of Linux could stop half way. Nothing has been changed." \
-    "Add \"ro\" or \"nofail\" to that line of /etc/fstab. If it is a disk of yours and not the console's own, you can also name it in PS4_WRITABLE_DISKS (see config.example)."
+    "Add \"ro\" or \"nofail\" to that line of /etc/fstab, or \"noauto\" if it is swap. If it is a disk of yours and not the console's own, you can also name it in PS4_WRITABLE_DISKS (see config.example)."
 }
 guard_asks() {   # CHECK WHAT_IT_MEANS WHAT_TO_DO
   local found code=0

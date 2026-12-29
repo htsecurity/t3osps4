@@ -87,6 +87,15 @@ class DiskGuardTest(unittest.TestCase):
         self.assertIn("/games disk was already mounted for writing from /dev/sda27", problems[0])
         self.assertEqual(self.system.locked(), INTERNAL)
 
+    def test_swap_on_a_locked_disk_stops_because_the_kernel_would_go_on_writing_there(self):
+        self.usb_console()
+        self.assertEqual(self.apply(), [])   # without /proc/swaps
+        self.system.swap("/dev/sda6", "/dev/sdb1", "/swapfile")
+        self.assertEqual(self.apply(), [])
+        self.assertEqual(self.system.stopped, ["sda6"])
+        self.system.busy = {"sda6"}
+        self.assertIn("/dev/sda6 is in use as swap", self.apply()[0])
+
     def test_removable_sticks_stay_writable_and_fixed_usb_disks_do_not(self):
         self.usb_console()
         self.system.disk("sdc", (1,), bus=USB.replace("2-1", "2-2"), removable=True)
@@ -122,7 +131,18 @@ class DiskGuardTest(unittest.TestCase):
         self.system.disk("nvme0n1", (1, 2))
         self.system.disk("nvme1n1", (1,))
         self.system.mount("/", "nvme0n1p2")
-        self.assertEqual(self.decide(), {"nvme0n1p1", "nvme1n1", "nvme1n1p1"})
+        self.assertEqual(self.decide(), {"nvme1n1", "nvme1n1p1"})
+
+    def test_a_fixed_disk_that_is_only_of_linux_keeps_its_boot_and_its_swap(self):
+        """Seen on a virtual machine: with /boot locked, the kernel could not be updated."""
+        self.system.disk("sda", CONSOLE)
+        self.system.disk("sdb", (1, 13, 15))
+        self.system.mount("/", "sdb1")
+        self.system.mount("/boot", "sdb13")
+        self.assertEqual(self.decide(), INTERNAL)
+        self.assertEqual((self.plan.place, self.plan.exposed, self.plan.warnings), ("internal", [], []))
+        self.assertEqual(self.apply(), [])
+        self.assertEqual(self.system.remounted, [])
 
     # Linux inside the console's disk
 
@@ -172,24 +192,32 @@ class DiskGuardTest(unittest.TestCase):
         self.assertEqual(self.plan.exposed, ["sda"])   # the whole disk would take its partitions with it
 
     def test_encrypted_linux_on_a_partition(self):
-        self.system.disk("sda", (1, 2))
+        self.system.disk("sda", CONSOLE)
         self.system.mapped("dm-0", "crypt", "sda2")
         self.system.mount("/", "dm-0")
-        self.assertEqual(self.decide(), {"sda", "sda1", "sda2"})
+        self.assertEqual(self.decide(), INTERNAL)
+
+    def test_a_root_disk_without_partitions_to_look_at_is_locked_under_the_map(self):
+        self.system.disk("sda")
+        self.system.mapped("dm-0", "ps4hdd", "sda")
+        self.system.mapped("dm-1", "linuxroot", "dm-0")
+        self.system.mount("/", "dm-1")
+        self.assertEqual(self.decide(), {"sda", "dm-0"})
 
     def test_raid_is_not_trusted_to_keep_writing_and_stays_open(self):
-        self.system.disk("sda", (1, 2))
-        self.system.disk("sdb", (1, 2))
+        self.system.disk("sda", CONSOLE)
+        self.system.disk("sdb", CONSOLE)
         self.system.raid("md0", "sda2", "sdb2")
         self.system.mount("/", "md0")
-        self.assertEqual(self.decide(), {"sda1", "sdb1"})
+        others = {f"{disk}{n}" for disk in ("sda", "sdb") for n in CONSOLE if n != 2}
+        self.assertEqual(self.decide(), others)
 
     def test_a_device_used_in_both_ways_stays_writable(self):
-        self.system.disk("sda", (1,))
+        self.system.disk("sda", CONSOLE)
         self.system.mapped("dm-0", "map", "sda1")
         self.system.raid("md0", "dm-0", "sda1")
         self.system.mount("/", "md0")
-        self.assertEqual(self.decide(), set())
+        self.assertEqual(self.decide(), INTERNAL - {"sda", "sda1"})
 
     # btrfs shows numbers that are not of any disk
 
@@ -431,7 +459,7 @@ class DiskGuardTest(unittest.TestCase):
         code, text, words = self.run_main("plan")
         self.assertEqual((code, words, self.system.locked()), (0, {}, set()))
         self.assertRegex(text, r"/dev/sda27 +will be read-only")
-        self.assertRegex(text, r"/dev/sdb2 +stays writable: USB disk of this Linux")
+        self.assertRegex(text, r"/dev/sdb2 +stays writable: the disk of this Linux")
 
     def test_wrong_words(self):
         for words in ([], ["unlock"], ["apply", "file"], ["plan", "file", "file"]):
@@ -443,11 +471,13 @@ class DiskGuardTest(unittest.TestCase):
         self.system.paths |= {"/dev/disk/by-uuid/11-22": "sdc1", "/dev/disk/by-label/swap": "sdc2", "/dev/disk/by-uuid/33": "sdb1"}
         write(self.system.folder / "etc/fstab", "\n".join((
             "# a comment", "UUID=11-22 /srv/films ext4 defaults 0 2", 'LABEL="swap" none swap sw 0 0', "UUID=33 /boot vfat defaults 0 1",
-            "/dev/sda27 /old ext4 noauto 0 0", "/dev/sda6 /srv/other ext4 defaults,nofail 0 2", "/dev/sda5 /look ext4 ro,nofail 0 0", "tmpfs /tmp tmpfs defaults 0 0", "short line")))
+            "/dev/sda27 /old ext4 noauto 0 0", "/dev/sda6 /srv/other ext4 defaults,nofail 0 2", "/dev/sda5 /look ext4 ro,nofail 0 0", "/dev/sda7 none swap nofail 0 0", "/dev/sda8 none swap noauto 0 0",
+            "tmpfs /tmp tmpfs defaults 0 0", "short line")))
         code, text, _ = self.run_main("check-fstab")
         self.assertEqual(code, 1)
         self.assertEqual(text.splitlines(), [f"{place} in /etc/fstab writes to a disk that would be locked"
-                                             for place in ("/srv/films (UUID=11-22)", 'none (LABEL="swap")')])
+                                             for place in ("/srv/films (UUID=11-22)", 'none (LABEL="swap")', "none (/dev/sda7)")])
+        write(self.system.folder / "etc/fstab", "UUID=11-22 /srv/films ext4 defaults 0 2\n")
         self.assertEqual(self.run_main("check-fstab", exceptions=["/dev/sdc"])[:2], (0, ""))
         other = write(self.system.folder / "other", "/dev/sdc\n")
         self.assertEqual(self.run_main("check-fstab", str(other))[:2], (0, ""))
