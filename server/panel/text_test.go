@@ -49,12 +49,13 @@ func TestEveryTextIsUsedAndExists(t *testing.T) {
 		slices.Sort(names)
 		return slices.Compact(names)
 	}
-	html := read("index.html") + read("login.html") + read("welcome.html")
+	html := read("index.html") + read("stats.html") + read("login.html") + read("welcome.html")
 	if got, want := used(html, `\.Text\.(\w+)`), slices.Sorted(maps.Keys(languages["en"].Page)); !slices.Equal(got, want) {
 		t.Errorf("the pages use\n%v\nand the texts are\n%v", got, want)
 	}
-	if got, want := used(read("panel.js"), `\btext\.(\w+)`), slices.Sorted(maps.Keys(languages["en"].Script)); !slices.Equal(got, want) {
-		t.Errorf("panel.js uses\n%v\nand the texts are\n%v", got, want)
+	script := read("panel.js") + read("words.js") + read("stats.js")
+	if got, want := used(script, `\btext\.(\w+)`), slices.Sorted(maps.Keys(languages["en"].Script)); !slices.Equal(got, want) {
+		t.Errorf("the scripts use\n%v\nand the texts are\n%v", got, want)
 	}
 }
 

@@ -70,7 +70,25 @@
     "devicesText": "Cada móvil u ordenador que ha entrado con un código. El que entró con un código de diez minutos sale solo en 12 horas como mucho.",
     "endAll": "Cerrar todas las sesiones",
     "endAllAsk": "¿Cerrar todas las sesiones?",
-    "endAllWhat": "Todos los aparatos de la lista tendrán que entrar otra vez con un código, y este también."
+    "endAllWhat": "Todos los aparatos de la lista tendrán que entrar otra vez con un código, y este también.",
+    "seeStats": "Ver estadísticas",
+    "statsTitle": "Estadísticas",
+    "backToPanel": "Volver al panel",
+    "processor": "Procesador",
+    "graphics": "Gráfica",
+    "graphicsNote": "Tiempo ocupada",
+    "graphicsMemory": "Reservada para la gráfica",
+    "memoryUsed": "En uso",
+    "swap": "Intercambio (swap)",
+    "network": "Red",
+    "diskWork": "Disco",
+    "diskSpace": "Espacio",
+    "cores": "Carga de cada núcleo, en %",
+    "fiveMinutesAgo": "hace 5 min",
+    "now": "ahora",
+    "programs": "Programas que más consumen",
+    "programsNote": "El procesador, como parte de todos sus núcleos juntos. La memoria, sin lo que un programa comparte con otros.",
+    "program": "Programa"
   },
   "server": {
     "loginFirst": "Entra primero con tu código.",
@@ -150,6 +168,18 @@
     "endOne": "Cerrar sesión",
     "endOneOf": "Cerrar sesión: {device}",
     "ended": "Hecho. Tendrá que entrar otra vez.",
-    "notEnded": "No se ha podido. Prueba otra vez."
+    "notEnded": "No se ha podido. Prueba otra vez.",
+    "measuring": "Midiendo…",
+    "notAvailable": "No disponible",
+    "none": "No tiene",
+    "used": "{used} de {total}",
+    "onFor": "Lleva encendida {time}",
+    "coreCount": "{n} núcleos",
+    "coresAt": "{n} núcleos a {speed} GHz",
+    "core": "Núcleo {n}:",
+    "down": "Bajada",
+    "up": "Subida",
+    "read": "Lectura",
+    "write": "Escritura"
   }
 }
