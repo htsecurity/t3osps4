@@ -4,10 +4,12 @@ import json
 import re
 import subprocess
 import sys
+import tempfile
 import time
 import unittest
 import urllib.parse
 
+from tests.browser import Phone, find_browser
 from tests.example_console import CODE, CORES, KIB_OF_MEMORY
 from tests.helpers import REPO, missing
 
@@ -42,12 +44,26 @@ class ExampleTest(unittest.TestCase):
             time.sleep(0.5)
         self.fail("it took too long")
 
-    def test_the_numbers_of_the_console_reach_the_page(self):
+    def enter(self):
         self.wait_for(lambda: self.ask("GET", "/health")[0] == 200, START_WITHIN)
-        self.assertEqual(self.ask("GET", "/api/stats")[0], 401)
         form = {"Origin": f"http://127.0.0.1:{PORT}", "Content-Type": "application/x-www-form-urlencoded"}
         _, headers, _ = self.ask("POST", "/login", urllib.parse.urlencode({"code": CODE}), form)
-        session = {"Cookie": re.match(r"[^;]+", headers["Set-Cookie"])[0]}
+        return {"Cookie": re.match(r"[^;]+", headers["Set-Cookie"])[0]}
+
+    def open_on_a_phone(self, session, **settings):
+        folder = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)   # the browser may still be writing
+        self.addCleanup(folder.cleanup)
+        phone = Phone(find_browser(), folder.name, **settings)
+        self.addCleanup(phone.close)
+        name, value = session["Cookie"].split("=", 1)
+        phone.ask("Network.setCookie", name=name, value=value, url=f"http://127.0.0.1:{PORT}")
+        phone.ask("Page.navigate", url=f"http://127.0.0.1:{PORT}/stats")
+        self.wait_for(lambda: phone.value("document.body?.dataset.view === 'live'"), 20)
+        return phone
+
+    def test_the_numbers_of_the_console_reach_the_page(self):
+        session = self.enter()
+        self.assertEqual(self.ask("GET", "/api/stats")[0], 401)
 
         def complete():
             stats = json.loads(self.ask("GET", "/api/stats", headers=session)[2])
@@ -60,6 +76,34 @@ class ExampleTest(unittest.TestCase):
         self.assertEqual(stats["memory"]["total"], KIB_OF_MEMORY * 1024)
         self.assertIn(("claude", 2), {(p["name"], p["count"]) for p in stats["programs"]})
         self.assertIn("a (strange) name", {p["name"] for p in stats["programs"]})
+
+    @unittest.skipUnless(find_browser(), "needs Chrome")
+    def test_a_tap_leaves_the_mark_where_the_finger_was(self):
+        phone = self.open_on_a_phone(self.enter())
+        chart = "document.querySelector('[data-chart=cpu]')"
+        newest = lambda: int(phone.value(f"{chart}.getAttribute('aria-valuemax')") or 0)
+        marked = lambda: phone.value(f"{chart}.querySelector('.tip').hidden ? null : Number({chart}.getAttribute('aria-valuenow'))")
+        self.wait_for(lambda: newest() >= 3, 30)
+        middle = lambda element: phone.value(f"(({{ x, y, width, height }}) => [x + width / 2, y + height / 2])({element}.getBoundingClientRect())")
+        inside, outside = middle(chart), middle("document.querySelector('h1')")
+
+        # The charts have just begun, and all their points are near the right edge: the middle is nearest to the oldest one.
+        phone.finger(inside)
+        self.assertEqual(marked(), 0)
+        time.sleep(3)   # the page has drawn it again
+        self.assertEqual(marked(), 0)
+        phone.finger(outside)
+        self.assertIsNone(marked(), "a tap outside takes it away")
+
+        phone.finger(inside, *((inside[0], inside[1] - step) for step in range(20, 200, 20)))
+        self.assertGreater(phone.value("scrollY"), 0)
+        self.assertIsNone(marked(), "the finger was moving the page")
+        phone.value("scrollTo(0, 0)")
+
+        phone.mouse(*inside)
+        self.assertEqual(marked(), 0)
+        phone.mouse(*outside)
+        self.assertIsNone(marked(), "a mouse takes its mark with it")
 
 
 if __name__ == "__main__":

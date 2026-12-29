@@ -243,7 +243,11 @@ function prepare(box) {
   };
   box.addEventListener("pointerdown", point);
   box.addEventListener("pointermove", point);
-  box.addEventListener("pointerleave", () => mark(chart, null));
+  // A finger that leaves was a tap, and its mark stays until another one touches elsewhere. The path of the
+  // event still has the chart, and the shape under the finger does not: draw() has already replaced it.
+  box.addEventListener("pointerleave", (event) => { if (event.pointerType === "mouse") mark(chart, null); });
+  box.addEventListener("pointercancel", () => mark(chart, null)); // the finger was moving the page
+  document.addEventListener("pointerdown", (event) => { if (!event.composedPath().includes(box)) mark(chart, null); });
   box.addEventListener("focus", () => { if (chart.marked === null && data?.history.length) mark(chart, data.at); });
   box.addEventListener("blur", () => mark(chart, null));
   box.addEventListener("keydown", (event) => moveMark(event, chart));
