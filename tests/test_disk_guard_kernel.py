@@ -12,6 +12,7 @@ import sys
 import tempfile
 import time
 import unittest
+from unittest import mock
 
 from tests.helpers import load
 
@@ -122,6 +123,18 @@ class KernelTest(unittest.TestCase):
         self.assertTrue(self.system.remount_read_only(str(self.mounted)))
         with self.assertRaises(OSError):
             (self.mounted / "other").write_text("x")
+
+    def test_swap_on_a_locked_disk_can_be_stopped_with_the_path_of_udev(self):
+        device = self.loop_device(self.folder / "swap", 8 * 1024 * 1024)
+        name = os.path.basename(device)
+        run("mkswap", device)
+        self.system.set_read_only(name)
+        run("swapon", device)   # the kernel accepts it, and writes there
+        self.addCleanup(subprocess.run, ["swapoff", device], capture_output=True)
+        self.assertIn(name, self.system.swaps())
+        with mock.patch.dict(os.environ, {"PATH": "/usr/local/bin:/usr/bin"}):
+            self.assertTrue(self.system.stop_swap(name))
+        self.assertNotIn(name, self.system.swaps())
 
     def test_the_root_of_this_computer_is_found(self):
         plan = self.guard.decide(self.system)

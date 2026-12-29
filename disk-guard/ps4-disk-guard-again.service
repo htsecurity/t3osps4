@@ -1,0 +1,17 @@
+# The kernel goes on writing swap to a disk that is read-only, so this looks once more when the swap of the start-up is on.
+# It also runs when a disk is connected and a locked one still has swap or a mount in use: udev locks the new disk at once,
+# but it does not let its programs stop those. No time limit: to empty a swap takes a while.
+[Unit]
+Description=PS4: stop what still writes to a read-only disk
+DefaultDependencies=no
+After=ps4-disk-guard.service local-fs.target swap.target
+Conflicts=shutdown.target
+Before=shutdown.target
+
+[Service]
+Type=oneshot
+TimeoutStartSec=infinity
+ExecStart=/usr/local/sbin/ps4-disk-guard apply
+
+[Install]
+WantedBy=multi-user.target

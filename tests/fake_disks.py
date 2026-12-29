@@ -7,6 +7,7 @@ from tests.helpers import load, write
 guard = load("disk-guard/ps4-disk-guard", "ps4_disk_guard")
 
 SATA = "pci0000:00/0000:00:14.2/ata1/host0/target0:0:0/0:0:0:0"
+SERVICE = "the service"
 USB = "pci0000:00/0000:00:14.7/usb2/2-1/2-1:1.0/host4/target4:0:0/4:0:0:0"
 
 
@@ -22,6 +23,8 @@ class FakeSystem(guard.System):
         self.mount_lines = []
         self.remounted = []
         self.stopped = []
+        self.called = 0        # times that the service was asked for
+        self.locked_before_stopping = None
         self.refuse = set()    # devices that do not accept the order
         self.busy = set()      # places that cannot become read-only, and swaps that cannot stop
         self.drags = {}        # device -> others that become read-only with it
@@ -88,6 +91,7 @@ class FakeSystem(guard.System):
         write(self.folder / "proc/self/mountinfo", "\n".join(self.mount_lines) + "\n")
 
     def swap(self, *paths):
+        self.swap_paths = paths
         write(self.folder / "proc/swaps", "\n".join(["Filename Type Size Used Priority", *(f"{path} partition 1000 0 -2" for path in paths)]) + "\n")
 
     # What the real one asks the kernel
@@ -109,8 +113,15 @@ class FakeSystem(guard.System):
         return place not in self.busy
 
     def stop_swap(self, name):
+        self.locked_before_stopping = self.locked()
         self.stopped.append(name)
+        if name not in self.busy:
+            self.swap(*(path for path in self.swap_paths if self.paths.get(path) != name))
         return name not in self.busy
+
+    def call_service(self):
+        self.called += 1
+        return SERVICE not in self.busy
 
     def locked(self):
         return {name for name in os.listdir(self.block) if self.is_read_only(name)}

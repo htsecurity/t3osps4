@@ -87,15 +87,6 @@ class DiskGuardTest(unittest.TestCase):
         self.assertIn("/games disk was already mounted for writing from /dev/sda27", problems[0])
         self.assertEqual(self.system.locked(), INTERNAL)
 
-    def test_swap_on_a_locked_disk_stops_because_the_kernel_would_go_on_writing_there(self):
-        self.usb_console()
-        self.assertEqual(self.apply(), [])   # without /proc/swaps
-        self.system.swap("/dev/sda6", "/dev/sdb1", "/swapfile")
-        self.assertEqual(self.apply(), [])
-        self.assertEqual(self.system.stopped, ["sda6"])
-        self.system.busy = {"sda6"}
-        self.assertIn("/dev/sda6 is in use as swap", self.apply()[0])
-
     def test_removable_sticks_stay_writable_and_fixed_usb_disks_do_not(self):
         self.usb_console()
         self.system.disk("sdc", (1,), bus=USB.replace("2-1", "2-2"), removable=True)
@@ -378,6 +369,54 @@ class DiskGuardTest(unittest.TestCase):
         self.assertIn("made the system itself read-only", problems[-1])
         self.assertEqual(self.system.locked(), {"sdb", "sdb1", *(f"sda{n}" for n in range(1, 27))})
 
+    # Swap, which the kernel goes on writing to a locked disk
+
+    def test_swap_on_a_locked_disk_is_stopped_after_locking(self):
+        self.usb_console()
+        self.assertEqual(self.run_main("apply")[0], 0)   # without /proc/swaps
+        self.system.swap("/dev/sda6", "/dev/sdb1", "/swapfile")
+        self.system.disk("sdc", (1,), bus=USB)
+        code, _, words = self.run_main("apply")
+        self.assertEqual((code, words["disk-guard"], self.system.stopped), (0, "locked", ["sda6"]))
+        self.assertEqual(self.system.locked_before_stopping, INTERNAL | {"sdc", "sdc1"})   # to empty it can take minutes
+        self.system.swap("/dev/sda6")
+        self.system.busy = {"sda6"}
+        code, text, words = self.run_main("apply")
+        self.assertEqual((code, words["disk-guard"]), (1, "partial"))
+        self.assertIn("/dev/sda6 is in use as swap", text)
+
+    def test_a_new_disk_is_locked_although_there_is_no_swapoff(self):
+        """Seen on a virtual machine: udev's PATH has no /usr/sbin. The guard stopped there, and the new disk stayed open."""
+        self.usb_console()
+        self.system.swap("/dev/sda6")
+        nothing = {"PATH": str(self.system.folder)}
+        for order in ("new-disk", "apply"):
+            with (self.subTest(order), mock.patch.object(guard, "PROGRAMS", nothing), mock.patch.dict(os.environ, nothing),
+                  mock.patch.object(FakeSystem, "stop_swap", guard.System.stop_swap), mock.patch.object(FakeSystem, "call_service", guard.System.call_service)):
+                name = {"new-disk": "sdc", "apply": "sdd"}[order]
+                self.system.disk(name, (1,), bus=USB)
+                code, text, words = self.run_main(order)
+                self.assertEqual((code, words["disk-guard"]), (1, "partial"))
+                self.assertIn("/dev/sda6 is in use as swap", text)
+                self.assertEqual("ps4-disk-guard-again.service could not be started" in text, order == "new-disk")
+                self.assertLessEqual(INTERNAL | {name, f"{name}1"}, self.system.locked())
+
+    def test_from_udev_a_service_stops_the_swap_and_the_mounts(self):
+        self.usb_console()
+        self.assertEqual(self.run_main("new-disk")[0], 0)
+        self.assertEqual(self.system.called, 0)
+        self.system.swap("/dev/sda6")
+        self.system.disk("sdc", bus=USB)
+        self.assertEqual(self.run_main("new-disk")[2]["disk-guard"], "partial")   # until the service ends
+        self.assertEqual((self.system.called, self.system.stopped), (1, []))
+        self.run_main("new-disk")   # an attempt to stop it that fails is a new event for udev, and must not call it again
+        self.assertEqual(self.system.called, 1)
+        self.system.swap()
+        self.system.mount("/games", "sda27")
+        self.system.disk("sdd", bus=USB)
+        self.assertEqual(self.run_main("new-disk")[2]["disk-guard"], "partial")
+        self.assertEqual((self.system.called, self.system.remounted), (2, []))
+
     # The program
 
     def run_main(self, *arguments, exceptions=()):
@@ -462,7 +501,7 @@ class DiskGuardTest(unittest.TestCase):
         self.assertRegex(text, r"/dev/sdb2 +stays writable: the disk of this Linux")
 
     def test_wrong_words(self):
-        for words in ([], ["unlock"], ["apply", "file"], ["plan", "file", "file"]):
+        for words in ([], ["unlock"], ["apply", "file"], ["new-disk", "file"], ["plan", "file", "file"]):
             self.assertEqual(self.run_main(*words)[0], 2)
 
     def test_fstab_that_needs_a_locked_disk(self):
@@ -493,8 +532,11 @@ class DiskGuardTest(unittest.TestCase):
         unit = (REPO / "disk-guard/ps4-disk-guard.service").read_text()
         self.assertIn("Before=local-fs-pre.target sysinit.target", unit)
         self.assertIn("ExecStart=/usr/local/sbin/ps4-disk-guard apply", unit)
+        again = (REPO / "disk-guard" / guard.AGAIN).read_text()
+        self.assertIn("ExecStart=/usr/local/sbin/ps4-disk-guard apply", again)
+        self.assertRegex(again, "After=.* swap.target\n")
         rules = (REPO / "disk-guard/61-ps4-disk-guard.rules").read_text()
-        self.assertIn('RUN+="/usr/local/sbin/ps4-disk-guard apply"', rules)
+        self.assertIn('RUN+="/usr/local/sbin/ps4-disk-guard new-disk"', rules)
         self.assertIn('TEST!="/usr/local/sbin/ps4-disk-guard", GOTO="ps4_disk_guard_end"', rules)   # a copy of it in the start-up files
 
 

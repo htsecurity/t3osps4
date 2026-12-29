@@ -7,10 +7,12 @@ It stops accidents. It does not stop root, who can clear the same flag.
 The flag lives in memory: nothing is written to the disks, and it is gone when Linux closes.
 
   ps4-disk-guard plan          say what would be locked and why; changes nothing
-  ps4-disk-guard apply         lock it (at every start, and when udev sees a new disk)
+  ps4-disk-guard apply         lock it (at every start)
+  ps4-disk-guard new-disk      the same from udev, when it sees a new disk. udev does not let its
+                               programs stop swap nor mounts, so a service does that part
   ps4-disk-guard check-fstab   fail if /etc/fstab needs to write to a disk that would be locked
   ps4-disk-guard check-list    fail if the list of exceptions names the console's own disk
-All but "apply" take another list of exceptions as FILE: install.sh asks before it writes one.
+"plan" and the two checks take another list of exceptions as FILE: install.sh asks before it writes one.
 The two checks end with 1 if they find something, and with 3 if they could not look.
 
 How it decides:
@@ -40,6 +42,8 @@ EXCEPTIONS = "/etc/ps4-server/writable-disks"
 NAMED = "named in writable-disks"
 MOUNTED = "this Linux is mounted from it"
 RUN = "/run/ps4-server"   # for the TV menu, the panel and ps4-status
+AGAIN = "ps4-disk-guard-again.service"   # "apply", outside udev
+PROGRAMS = {"PATH": "/usr/sbin:/usr/bin:/sbin:/bin", "LC_ALL": "C.UTF-8"}   # udev's own PATH has no sbin
 BLKROSET = 0x125D         # include/uapi/linux/fs.h: _IO(0x12, 93)
 LOOP_GET_STATUS64 = 0x4C05
 LOOP_INFO64_BYTES = 232
@@ -204,8 +208,15 @@ class System:
         finally:
             os.close(fd)
 
+    def order(self, *command):
+        """False if it fails, and also if there is no such program: the disks must be locked anyway."""
+        try:
+            return subprocess.run(command, capture_output=True, env=PROGRAMS).returncode == 0
+        except OSError:
+            return False
+
     def remount_read_only(self, place):
-        return subprocess.run(["mount", "-o", "remount,ro", place], capture_output=True).returncode == 0
+        return self.order("mount", "-o", "remount,ro", place)
 
     def swaps(self):
         """The devices that memory goes to when it is full. A file for swap counts as its mount does."""
@@ -214,7 +225,10 @@ class System:
         return [name for name in found if name]
 
     def stop_swap(self, name):
-        return subprocess.run(["swapoff", self.file(f"/dev/{name}")], capture_output=True).returncode == 0
+        return self.order("swapoff", self.file(f"/dev/{name}"))
+
+    def call_service(self):
+        return self.order("systemctl", "start", "--no-block", AGAIN)
 
     def is_read_only(self, name):
         return self.attribute(name, "ro") == "1"
@@ -229,6 +243,7 @@ class Plan:
         self.warnings = []
         self.refused = []    # exceptions that name the disk of a PlayStation
         self.root = None     # device of the running root
+        self.changed = []    # devices that were writable until this pass
         self.under_root = []   # devices to lock that the root writes through
         self.exposed = []    # devices of the console's own disk that have to stay writable
         self.named_maps = []   # exceptions that write through to a disk that is locked
@@ -384,25 +399,30 @@ def decide_stacked(system, plan, chain, exceptions):
     plan.lock.extend(n for n in stacked if decided.get(n) and n not in plan.keep)
 
 
-def apply(system, plan):
+def written_mounts(system, plan):
+    """(device, place) of what is mounted for writing from a device that must be locked."""
+    return [(name, place) for name, place, _, can_write in system.mounts() if can_write and name in plan.lock]
+
+
+def written_swaps(system, plan):
+    """The kernel goes on writing swap to a disk that is read-only."""
+    return [name for name in system.swaps() if name in plan.lock]
+
+
+def apply(system, plan, can_remount=True):
     """Locks what the plan says. Returns the problems, one sentence each."""
     problems = []
-    changed = []
     root_was_writable = plan.root and not system.is_read_only(plan.root)
-    for name, place, _, can_write in system.mounts():
-        if name in plan.lock and can_write and not system.remount_read_only(place):
+    for name, place in written_mounts(system, plan):
+        if not can_remount or not system.remount_read_only(place):
             problems.append(f"{place} was already mounted for writing from {system.label(name)}, and it is in use. "
                             "Its files can still change: close what uses it and unmount it")
-    # The kernel goes on writing swap to a disk that is read-only.
-    for name in system.swaps():
-        if name in plan.lock and not system.stop_swap(name):
-            problems.append(f"{system.label(name)} is in use as swap, and Linux writes there although it is locked. Close programs and repeat")
     for name in plan.lock:
         if system.is_read_only(name):
             continue
         try:
             system.set_read_only(name)
-            changed.append(name)
+            plan.changed.append(name)
         except OSError as e:
             problems.append(f"{system.label(name)} could not be locked: {e.strerror}")
             continue
@@ -417,7 +437,7 @@ def apply(system, plan):
                 problems.append(f"{system.label(name)} could not be opened again: {e.strerror}")
     # It should never happen. If it does, this Linux comes first.
     if root_was_writable and system.is_read_only(plan.root):
-        for name in changed:
+        for name in plan.changed:
             if name in plan.under_root:
                 with contextlib.suppress(OSError):
                     system.set_read_only(name, False)
@@ -468,20 +488,48 @@ def write_word(name, word):
     os.replace(f"{RUN}/.{name}", f"{RUN}/{name}")
 
 
-def run_apply(system, allowed):
+def lock_everything(system, allowed, can_remount=True):
+    """One pass over all the disks, and the word about how it ended."""
     os.makedirs(RUN, exist_ok=True)
     with open(f"{RUN}/disk-guard.lock", "w") as lock:   # udev can call it for several disks at once
         fcntl.flock(lock, fcntl.LOCK_EX)
         write_word("disk-guard", "unknown")   # it stays if this one does not finish
         plan = decide(system, allowed)
-        problems = apply(system, plan)
+        problems = apply(system, plan, can_remount)
+        problems.extend(f"{system.label(name)} is in use as swap, and Linux writes there although it is locked. Close programs and repeat"
+                        for name in written_swaps(system, plan))
         write_word("disk-guard", "unknown" if not plan.known else "partial" if problems or plan.exposed or plan.named_maps else "locked")
         if plan.place:
             write_word("root-disk", plan.place)
+    return plan, problems
+
+
+def say_how_it_ended(plan, problems):
     print(f"ps4-disk-guard: {len(plan.lock)} devices to keep read-only, {len(problems)} problems")
     for message in [*plan.warnings, *problems]:
         print(f"ps4-disk-guard: {message}", file=sys.stderr)
     return 0 if plan.known and not problems else 1
+
+
+def run_apply(system, allowed):
+    """The locks go first. To empty a swap can take minutes, and meanwhile another disk can be connected:
+    its turn does not have to wait."""
+    plan, problems = lock_everything(system, allowed)
+    swaps = written_swaps(system, plan)
+    if swaps:
+        for name in swaps:
+            system.stop_swap(name)
+        plan, problems = lock_everything(system, allowed)
+    return say_how_it_ended(plan, problems)
+
+
+def run_new_disk(system, allowed):
+    """It only calls the service when it has locked something: an attempt to stop a swap that fails is
+    also news for udev, and that would start all this again, for ever."""
+    plan, problems = lock_everything(system, allowed, can_remount=False)
+    if plan.changed and (written_swaps(system, plan) or written_mounts(system, plan)) and not system.call_service():
+        problems.append(f"{AGAIN} could not be started. Close it by hand: sudo ps4-disk-guard apply")
+    return say_how_it_ended(plan, problems)
 
 
 def run_check(order, system, allowed):
@@ -505,18 +553,18 @@ def main(arguments):
         with contextlib.suppress(AttributeError):   # a name with strange bytes can be printed too
             output.reconfigure(errors="backslashreplace")
     order, *files = arguments or [None]
-    if order not in ("plan", "apply", "check-fstab", "check-list") or len(files) > (order != "apply"):
-        print("Usage: ps4-disk-guard plan [FILE] | apply | check-fstab [FILE] | check-list [FILE]", file=sys.stderr)
+    if order not in ("plan", "apply", "new-disk", "check-fstab", "check-list") or len(files) > (order not in ("apply", "new-disk")):
+        print("Usage: ps4-disk-guard plan [FILE] | apply | new-disk | check-fstab [FILE] | check-list [FILE]", file=sys.stderr)
         return 2
     try:
         system, allowed = System(), writable_disks(files[0] if files else EXCEPTIONS)
-        if order == "apply":
-            return run_apply(system, allowed)
+        if order in ("apply", "new-disk"):
+            return run_apply(system, allowed) if order == "apply" else run_new_disk(system, allowed)
         return run_plan(system, allowed) if order == "plan" else run_check(order, system, allowed)
     except Exception as e:   # whatever it is, it must not look like a guard that did its work
-        print(f"ps4-disk-guard: it stopped half way, and some disks may be writable: {type(e).__name__}: {e}" if order == "apply"
+        print(f"ps4-disk-guard: it stopped half way, and some disks may be writable: {type(e).__name__}: {e}" if order in ("apply", "new-disk")
               else f"ps4-disk-guard: it could not look at the disks: {type(e).__name__}: {e}", file=sys.stderr)
-        return 1 if order == "apply" else NOT_LOOKED
+        return 1 if order in ("apply", "new-disk") else NOT_LOOKED
 
 
 if __name__ == "__main__":

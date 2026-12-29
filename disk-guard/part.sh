@@ -5,12 +5,13 @@ guard_about() { echo "every disk that does not hold this Linux becomes read-only
 guard_files() {
   echo "755 disk-guard/ps4-disk-guard /usr/local/sbin/ps4-disk-guard"
   echo "644 disk-guard/ps4-disk-guard.service /etc/systemd/system/ps4-disk-guard.service"
+  echo "644 disk-guard/ps4-disk-guard-again.service /etc/systemd/system/ps4-disk-guard-again.service"
   echo "644 disk-guard/61-ps4-disk-guard.rules /etc/udev/rules.d/61-ps4-disk-guard.rules"
   [ -z "$PS4_WRITABLE_DISKS" ] || echo "644 make:writable_disks_text /etc/ps4-server/writable-disks"
 }
 guard_packages() { echo python3; }
 guard_notes() {
-  echo "Service: ps4-disk-guard, enabled and started at once. It writes nothing to the disks: it only sets a flag in memory."
+  echo "Services: ps4-disk-guard, enabled and started at once, and ps4-disk-guard-again, once at each start and when a locked disk still has swap or a mount in use. It writes nothing to the disks: it only sets a flag in memory."
   echo "It stops accidents, not somebody who is root: root can clear the flag."
   echo "Removing it does not open the disks at once: they stay read-only until Linux starts again."
   echo "What it would do with the disks of this computer now:"
@@ -45,14 +46,14 @@ guard_before() { :; }
 guard_start() {
   run systemctl daemon-reload
   run udevadm control --reload
-  run systemctl enable -q ps4-disk-guard.service
+  run systemctl enable -q ps4-disk-guard.service ps4-disk-guard-again.service
   run systemctl restart ps4-disk-guard.service || stop "not every disk could be locked. The reason: journalctl -u ps4-disk-guard -n 20"
   case "$(ask cat /run/ps4-server/disk-guard)" in
     partial) echo "   Part of the console's own disk has to stay writable. The reason: sudo ps4-disk-guard plan" ;;
     locked) echo "   Every other disk is read-only now, except removable USB sticks" ;;
   esac
 }
-guard_stop() { run systemctl disable -q ps4-disk-guard.service; }   # it is not stopped: that would not open anything
+guard_stop() { run systemctl disable -q ps4-disk-guard.service ps4-disk-guard-again.service; }   # it is not stopped: that would not open anything
 guard_after() {
   run systemctl daemon-reload
   run udevadm control --reload
