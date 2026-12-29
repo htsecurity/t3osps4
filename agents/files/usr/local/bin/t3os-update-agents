@@ -6,18 +6,21 @@ export PATH="/usr/local/bin:/usr/bin:/bin"
 modules=/usr/local/lib/node_modules
 cache=/var/cache/npm-agents   # deleted each time: every release is hundreds of MB
 failed=0
+# Asking for the version already makes a folder in the home of who asks, and root does not use these programs.
+version() { HOME="$cache/home" "$1" --version; }
+mkdir -p "$cache/home"
 
 for tool in codex:@openai/codex claude:@anthropic-ai/claude-code; do
   program=${tool%%:*} package=${tool#*:}
   # A power cut in the middle leaves no program, and a hidden folder that stops the next update.
-  { "$program" --version && npm outdated -g --prefix /usr/local "$package"; } >/dev/null 2>&1 && continue
+  { version "$program" && npm outdated -g --prefix /usr/local "$package"; } >/dev/null 2>&1 && continue
   rm -rf "$modules/${package%/*}/.${package#*/}-"*
   # npm removes the old program before it downloads the new one. So download it first, into another folder.
   npm install -g --prefix "$cache/first" --cache "$cache" --no-fund --no-audit "$package@latest" >/dev/null &&
     npm install -g --prefix /usr/local --prefer-offline --cache "$cache" --no-fund --no-audit "$package@latest" || failed=1
 done
-rm -rf "$cache"
 
-codex --version || failed=1
-claude --version || failed=1
+version codex || failed=1
+version claude || failed=1
+rm -rf "$cache"
 exit "$failed"

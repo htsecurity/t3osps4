@@ -13,7 +13,7 @@ These are different. In t3os they are under `stick/root/`, and here under `files
 | `usr/local/lib/t3os/agent-shell.sh` | Sets and forgets `XAUTHORITY` together with `DISPLAY` |
 | `etc/systemd/user/t3os-display.service`, `t3os-wm.service`, `t3os-panel.service` | The main screen has an X11 key too, new at each start. They are turned on only for the user of the console, not for every account |
 | `usr/local/lib/t3os/panel` | A plain background with the name of the machine, instead of t3os's picture |
-| `usr/local/bin/t3os-update-agents` | Installs with npm for the whole system, runs as root, and downloads the new version before the old one goes |
+| `usr/local/bin/t3os-update-agents` | Installs with npm for the whole system, runs as root, downloads the new version before the old one goes, and leaves nothing in root's home |
 | `etc/systemd/system/t3os-update-agents.service`, `.timer` | They were in `etc/systemd/user/`. Now they belong to the system, so there is no `sudo` inside |
 | `etc/systemd/user/t3os-space-.slice.d/90-limit.conf` | 3 GB for each screen instead of 6 |
 | `etc/xdg/t3os/tint2rc`, `openbox-menu.xml` | The menu is called Menu, in the same font as the rest |

@@ -95,11 +95,15 @@ class UpdateAgentsTest(unittest.TestCase):
         self.program = write(self.folder / "update", text, 0o755)
         # An invented npm: "outdated" fails if there is something new, and "install" makes the two programs work.
         fake_command(self.bin, "npm", f'echo "$*" >>"{self.asked}"\ncase $1 in\n  outdated) [ ! -e "{self.folder}/new" ] ;;\n'
-                     f'  install) [ ! -e "{self.folder}/offline" ] || exit 1\n    for p in codex claude; do printf "#!/bin/sh\\n" >"{self.bin}/$p"; chmod 755 "{self.bin}/$p"; done ;;\nesac')
+                     f'  install) [ ! -e "{self.folder}/offline" ] || exit 1\n    for p in codex claude; do printf "#!/bin/sh\\nmkdir -p \\"\\$HOME/.mine\\"\\n" >"{self.bin}/$p"; chmod 755 "{self.bin}/$p"; done ;;\nesac')
 
     def update(self):
         self.asked.unlink(missing_ok=True)
-        done = subprocess.run([self.program], capture_output=True, text=True)
+        home = self.folder / "home"
+        home.mkdir(exist_ok=True)
+        done = subprocess.run([self.program], capture_output=True, text=True, env={**os.environ, "HOME": str(home)})
+        self.assertEqual(list(home.iterdir()), [])   # the two programs make a folder in it as soon as they start
+        self.assertFalse((self.folder / "cache").exists())
         installs = [line for line in self.asked.read_text().splitlines() if line.startswith("install")] if self.asked.exists() else []
         return done.returncode, installs
 
