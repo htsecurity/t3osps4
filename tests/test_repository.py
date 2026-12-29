@@ -26,16 +26,20 @@ class RepositoryTest(unittest.TestCase):
 
     def test_there_is_nothing_of_a_particular_person(self):
         # 192.0.2.x is reserved for examples. The rest are ranges, not addresses of a home.
-        allowed = r"127\.0\.0\.1|0\.0\.0\.0|192\.0\.2\.\d+|172\.16\.0\.0|192\.168\.1\.\d+"
+        allowed = r"127\.0\.0\.1|0\.0\.0\.0|192\.0\.2\.\d+|172\.16\.0\.0"
         found = [m for m in self.matches(r"(?<![\d.])\d{1,3}(?:\.\d{1,3}){3}(?![\d.])") if not re.fullmatch(allowed, m[1])]
         self.assertEqual(found, [])
-        self.assertEqual([m for m in self.matches(r"192\.168\.1\.\d+") if not m[0].endswith("_test.go")], [])
         self.assertEqual(self.matches(r"/(?:Users|home)/(?!ps4\b|\$|you\b)[a-z][\w-]+"), [])
         self.assertEqual(self.matches(r"\b(?:[0-9a-f]{2}:){5}[0-9a-f]{2}\b", re.I), [])
+        # The first ones are not e-mail addresses: services of systemd, and how to sign in with SSH.
+        allowed = r"(getty@tty1|user@UID|systemd-zram-setup@zram0)\.service(\.d)?|(someone|YOUR_USER)@box\.local|noreply@[\w.-]+"
+        self.assertEqual([m for m in self.matches(r"[\w.+-]+@[\w-]+\.\w[\w.-]*\w") if not re.fullmatch(allowed, m[1])], [])
+        # The keys of a console have their own folder, and nothing here needs its name.
+        self.assertEqual(self.matches(r"(?<![\w.])keys/[\w.-]+", skip=(".gitignore",)), [])
         self.assertEqual(self.matches(r"-----BEGIN [A-Z ]*PRIVATE KEY|ssh-(?:rsa|ed25519) AAAA"), [])
 
     def test_nothing_is_left_half_done(self):
-        self.assertEqual(self.matches(r"\b(?:TODO|FIXME|XXX|HACK)\b", skip=("tests/test_repository.py",)), [])
+        self.assertEqual(self.matches(r"\b(?:TODO|FIXME|XXX|HACK|MISSING|FALTA)\b", skip=("tests/test_repository.py",)), [])
 
     def test_no_file_is_too_long(self):
         self.assertEqual([name for name, text in self.texts.items() if text.count("\n") >= LONGEST], [])

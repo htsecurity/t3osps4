@@ -9,3 +9,12 @@ __pycache__/
 id_*
 .DS_Store
 /config
+keys/
+out/
+downloads/
+*.img
+*.tar
+*.log
+authorized_keys
+*_ed25519
+local.env
