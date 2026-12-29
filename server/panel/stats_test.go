@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 )
@@ -131,6 +132,18 @@ func TestAMachineWithoutSwap(t *testing.T) {
 	}
 }
 
+func TestTheBlocksKeptForRootAreNotInUse(t *testing.T) {
+	stat := syscall.Statfs_t{Bsize: 4096, Blocks: 1000, Bfree: 300, Bavail: 250}
+	if got, want := diskInUse(stat), (Amount{700 * 4096, 1000 * 4096}); got == nil || *got != want {
+		t.Errorf("in use = %v, want %v", got, want)
+	}
+	for name, broken := range map[string]syscall.Statfs_t{"without blocks": {Bsize: 4096}, "more free than all": {Bsize: 4096, Blocks: 1, Bfree: 2}} {
+		if got := diskInUse(broken); got != nil {
+			t.Errorf("%s: %v, want nothing", name, got)
+		}
+	}
+}
+
 func TestAReadingThatFailsIsAGapAndTheNextOneIsNot(t *testing.T) {
 	c := newFakeConsole(t, machine())
 	c.sample()
@@ -244,8 +257,8 @@ func TestAGuestCanSeeTheStatistics(t *testing.T) {
 func TestTheStatisticsPageSpeaksBothLanguages(t *testing.T) {
 	p := newTestPanel(t)
 	for language, words := range map[string][]string{
-		"en": {`<html lang="en">`, "<h1>Statistics</h1>", "Back to the panel", `"notAvailable":"Not available"`},
-		"es": {`<html lang="es">`, "<h1>Estadísticas</h1>", "Volver al panel", `"notAvailable":"No disponible"`},
+		"en": {`<html lang="en">`, "<h1>Statistics</h1>", "Back to the panel", "<span>Space in use</span>", `"notAvailable":"Not available"`},
+		"es": {`<html lang="es">`, "<h1>Estadísticas</h1>", "Volver al panel", "<span>Espacio ocupado</span>", `"notAvailable":"No disponible"`},
 	} {
 		headers := map[string]string{"Accept-Language": language, "Cookie": p.cookie()}
 		for path, wanted := range map[string][]string{"/stats": words, "/": {`<a class="button" href="/stats">`}} {

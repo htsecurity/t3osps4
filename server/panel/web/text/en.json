@@ -82,7 +82,7 @@
     "swap": "Swap",
     "network": "Network",
     "diskWork": "Disk",
-    "diskSpace": "Space",
+    "diskSpace": "Space in use",
     "cores": "Load of each core, in %",
     "fiveMinutesAgo": "5 min ago",
     "now": "now",

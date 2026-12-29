@@ -82,7 +82,7 @@
     "swap": "Intercambio (swap)",
     "network": "Red",
     "diskWork": "Disco",
-    "diskSpace": "Espacio",
+    "diskSpace": "Espacio ocupado",
     "cores": "Carga de cada núcleo, en %",
     "fiveMinutesAgo": "hace 5 min",
     "now": "ahora",

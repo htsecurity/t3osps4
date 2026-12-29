@@ -323,7 +323,7 @@ function render() {
   showAmount("memory-used", usedOf(memory), KIB);
   showAmount("gpu-memory", data.gpu_memory, KIB);
   showAmount("swap", data.swap, KIB);
-  showAmount("disk-space", usedOf(data.disk), KILO);
+  showAmount("disk-space", data.disk, KILO);
   showLegend("network-legend", NETWORK);
   showLegend("disk-legend", DISK);
   showPrograms(data.programs);

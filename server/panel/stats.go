@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"slices"
 	"sync"
+	"syscall"
 	"time"
 )
 
@@ -50,7 +51,7 @@ type Stats struct {
 	Swap          *Amount      `json:"swap"`
 	GPUMemory     *Amount      `json:"gpu_memory"`
 	Temperature   *Temperature `json:"temperature"`
-	Disk          *Usage       `json:"disk"`
+	Disk          *Amount      `json:"disk"`
 	UptimeSeconds *int64       `json:"uptime_seconds"`
 	Programs      []Program    `json:"programs"` // null if they cannot be seen, empty while they are being measured
 }
@@ -174,7 +175,7 @@ func (m *monitor) view() Stats {
 		ClockMHz:      readClock(m.system.path("/sys/devices/system/cpu")),
 		Swap:          readSwap(m.system.path("/proc/meminfo")),
 		GPUMemory:     readGPUMemory(m.system.root),
-		Disk:          readDisk(m.system.path("/")),
+		Disk:          readDiskInUse(m.system.path("/")),
 		UptimeSeconds: readUptime(m.system.path("/proc/uptime")),
 		Programs:      programs,
 	}
@@ -212,6 +213,24 @@ func readSwap(path string) *Amount {
 		return nil
 	}
 	return &Amount{Used: values["SwapTotal"] - values["SwapFree"], Total: values["SwapTotal"]}
+}
+
+func readDiskInUse(path string) *Amount {
+	var stat syscall.Statfs_t
+	if err := syscall.Statfs(path, &stat); err != nil {
+		return nil
+	}
+	return diskInUse(stat)
+}
+
+// diskInUse counts as df does. The file system keeps some blocks for root: they are not free for the
+// owner, and the first page does not count them as free, but nothing uses them either.
+func diskInUse(stat syscall.Statfs_t) *Amount {
+	if stat.Blocks == 0 || stat.Bsize <= 0 || stat.Bfree > stat.Blocks {
+		return nil
+	}
+	size := uint64(stat.Bsize)
+	return &Amount{Used: (stat.Blocks - stat.Bfree) * size, Total: stat.Blocks * size}
 }
 
 func seconds(d time.Duration) float64 { return oneDecimal(d.Seconds()) }
