@@ -3,7 +3,7 @@
 
 # install.sh checks every value before it writes this file, and only root can change it.
 CONFIG=$ROOT/etc/ps4-server/config
-PS4_USER=ps4 PS4_LANGUAGE=auto PS4_KEYBOARD='' PS4_SSH_KEY='' PS4_PROJECTS_DIR=''
+PS4_USER=ps4 PS4_LANGUAGE=auto PS4_SSH_KEY=''
 # shellcheck source=/dev/null
 [ ! -r "$CONFIG" ] || . "$CONFIG"
 

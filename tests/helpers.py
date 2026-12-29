@@ -40,7 +40,7 @@ def prepared(source, root, folder, changes=()):
     assert "\nROOT=" in text, f"{source} has no ROOT= line"
     before, after = text.split("\nROOT=", 1)
     text = f"{before}\nROOT={root}{after}"
-    text = text.replace("/usr/local/lib/ps4-server/", f"{REPO}/server/files/usr/local/lib/ps4-server/")
+    text = text.replace("\n. /usr/local/lib/ps4-server/", f"\n. {REPO}/server/files/usr/local/lib/ps4-server/")
     for old, new in changes:
         assert old in text, f"{source} does not have {old!r}"
         text = text.replace(old, new)
