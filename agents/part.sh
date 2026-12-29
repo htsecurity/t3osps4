@@ -1,10 +1,12 @@
 # shellcheck shell=bash
 # agents: private screens for Claude Code and Codex, from t3os (see CHANGES.md), and their guide. Read by install.sh.
+# The look of Openbox (openbox_text) and the way Chrome is installed come from t3os-desktop-setup of t3os.
 
 SCREENS="t3os-display.service t3os-wm.service t3os-panel.service t3os-spaced.service"
 CHROME=https://dl.google.com/linux/direct/google-chrome-stable_current_amd64.deb
 
-agents_about() { echo "private screens for Claude Code and Codex, their updates and their guide"; }
+agents_about() { echo "Claude Code and Codex, a private screen for each session, their updates and their guide"; }
+agents_danger() { echo "With this part, an agent that works in a sandbox can leave it, and do anything that $PS4_USER can do. If $PS4_USER uses sudo without a password, that is everything."; }
 agents_files() {
   local path mode
   (cd "$HERE/agents/files" && find . -type f | LC_ALL=C sort) | while read -r path; do
@@ -23,11 +25,15 @@ agents_packages() {
     tigervnc-viewer libgtk-3-bin at-spi2-core dbus-user-session fontconfig fonts-liberation fonts-noto-mono bubblewrap git ripgrep curl ca-certificates
 }
 agents_notes() {
+  agents_danger
+  echo "Because of that, the installation asks for a \"yes\" before it changes anything."
   echo "Services of every user: ${SCREENS//.service/}. They start with the console, because $PS4_USER keeps its services without signing in (linger)."
   echo "Service of the system: t3os-update-agents. It installs the latest Claude Code and Codex with npm now, and updates them each hour, as root."
   echo "From dl.google.com, unless it is there: Google Chrome. Its package also adds Google's own list to apt."
-  echo "The desktop tools are added to ~/.claude.json and ~/.codex/config.toml. Codex can use them without asking, each agent on its own screen."
-  echo "The screens listen only inside the console and have a password, made here: ~/.config/t3os/screens-password."
+  echo "The desktop tools are added to ~/.claude.json and ~/.codex/config.toml. Codex can look at its screen without asking. To open programs, type or use the mouse it follows the approvals of its session."
+  echo "The screens listen only inside the console and have a password, made here: ~/.config/t3os/screens-password. Each one has its own X11 key, against other accounts."
+  if [ "$PS4_SHARE_SCREENS" = yes ]; then echo "PS4_SHARE_SCREENS=yes: with Tailscale, every device in your tailnet can reach the screens of the agents, with that password of eight characters."
+  else echo "They are not shared with Tailscale (PS4_SHARE_SCREENS)."; fi
   echo "Browsers need user namespaces for their sandbox, and Ubuntu closes them. This opens them for every program (90-ps4-agents.conf)."
   echo "T3 Code is not installed by this. Its page: https://github.com/pingdotgg/t3code"
   echo "The guard is installed first, if it is missing."
@@ -62,7 +68,15 @@ screens_password() {
     vncpasswd -f <screens-password >vncpasswd' - "$folder"
 }
 
-agents_check() { :; }
+# It is asked once: a repetition of an installation has been accepted already.
+agents_check() {
+  local answer=''
+  ! is_installed agents || return 0
+  echo; agents_danger
+  echo "Type yes to install it anyway:"
+  read -r answer || true
+  [ "$answer" = yes ] || stop "the part of the agents was not accepted. Nothing has been changed."
+}
 agents_before() { is_installed agents || remember linger "$([ -e "$ROOT/var/lib/systemd/linger/$PS4_USER" ] && echo yes || echo no)"; }
 agents_start() {
   local unit
@@ -105,12 +119,13 @@ agents_stop() {
   run systemctl disable -q --now t3os-update-agents.timer
   # shellcheck disable=SC2086 # one word for each service
   run as_user systemctl --user stop $SCREENS 't3os-space-*.slice' || true
+  run as_user /usr/local/bin/t3os-space unshare || true
   # shellcheck disable=SC2086
   run systemctl --global disable -q $SCREENS
 }
 agents_after() {
   if [ "$(recall linger)" = no ]; then run loginctl disable-linger "$PS4_USER" || true; fi
   run systemctl daemon-reload
-  run rm -rf "$USER_HOME/.config/t3os/vncpasswd" "$USER_HOME/.config/t3os/screens-password" "$USER_HOME/.cache/t3os"
+  run rm -rf "$USER_HOME/.config/t3os/vncpasswd" "$USER_HOME/.config/t3os/screens-password" "$USER_HOME/.config/t3os/main.xauth" "$USER_HOME/.cache/t3os"
   echo "   Claude Code, Codex and Google Chrome stay. So do their sessions and your projects"
 }

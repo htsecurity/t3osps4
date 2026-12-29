@@ -1,7 +1,7 @@
 # shellcheck shell=bash
 # The settings: where they come from, and which values are accepted. Read by install.sh.
 
-SETTINGS="PS4_USER PS4_LANGUAGE PS4_TIMEZONE PS4_KEYBOARD PS4_SHARE_DIR PS4_PROJECTS_DIR PS4_SSH_KEY PS4_TV_AUTOLOGIN PS4_WRITABLE_DISKS"
+SETTINGS="PS4_USER PS4_LANGUAGE PS4_TIMEZONE PS4_KEYBOARD PS4_SHARE_DIR PS4_PROJECTS_DIR PS4_SSH_KEY PS4_TV_AUTOLOGIN PS4_WRITABLE_DISKS PS4_SHARE_SCREENS"
 
 # What each setting may be. These values end up in files that root reads, so nothing else gets through.
 pattern_of() {
@@ -14,7 +14,7 @@ pattern_of() {
     PS4_SHARE_DIR) echo "^$path\$" ;;
     PS4_PROJECTS_DIR) echo "^~?$path\$" ;;
     PS4_SSH_KEY) echo "^(~?$path)?\$" ;;
-    PS4_TV_AUTOLOGIN) echo '^(yes|no)$' ;;
+    PS4_TV_AUTOLOGIN | PS4_SHARE_SCREENS) echo '^(yes|no)$' ;;
     PS4_WRITABLE_DISKS) echo '^(/dev/disk/by-id/[A-Za-z0-9._:+=-]+( |$))*$' ;;
     *) return 1 ;;
   esac

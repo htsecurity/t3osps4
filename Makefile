@@ -1,6 +1,6 @@
 # make test: everything that can run on any computer with Go 1.26, Python 3 and curl. It changes nothing outside temporary folders.
 # make lint: the same checks as CI. SHELLCHECK can be another way to run it, such as "uvx --from shellcheck-py shellcheck".
-# make test-kernel: the disk guard against a real Linux kernel. It needs root, and creates its own small disks.
+# make test-kernel: the disk guard and the screens' key against a real Linux. It needs root, and creates its own small disks and screen.
 .PHONY: test lint test-kernel
 SHELLCHECK ?= shellcheck
 # The programs that start with a shell, and the pieces that say which shell they are for.
@@ -15,4 +15,4 @@ lint:
 	$(SHELLCHECK) $(SHELL_FILES)
 
 test-kernel:
-	sudo PS4_KERNEL_TESTS=1 python3 -m unittest tests.test_disk_guard_kernel
+	sudo PS4_KERNEL_TESTS=1 python3 -m unittest tests.test_disk_guard_kernel tests.test_screens_kernel

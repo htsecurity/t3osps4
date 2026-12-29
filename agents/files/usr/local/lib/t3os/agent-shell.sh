@@ -10,15 +10,18 @@ case ${T3OS_AGENT:-} in
   *) _t3os_key=${CLAUDE_CODE_SESSION_ID:-${CODEX_THREAD_ID:-}} ;;
 esac
 if [[ $_t3os_key =~ ^[a-zA-Z0-9-]{1,64}$ ]]; then
+  # A key of a screen that is not going to be used. One from somewhere else, such as SSH, stays.
+  _t3os_forget() { unset DISPLAY; case ${XAUTHORITY:-} in "$HOME"/.config/t3os/main.xauth | "$HOME"/.cache/t3os/spaces/*) unset XAUTHORITY ;; esac; }
   # Older T3 servers can still pass the shared viewer's DISPLAY to agents.
   # Keep explicit displays such as SSH forwarding and xvfb-run.
   if [[ -n ${T3OS_DISPLAY:-} ]]; then
     export DISPLAY="$T3OS_DISPLAY"
+    [[ $DISPLAY != :99 || ! -r $HOME/.config/t3os/main.xauth ]] || export XAUTHORITY="$HOME/.config/t3os/main.xauth"
   elif [[ ${DISPLAY:-} == :99 ]]; then
-    unset DISPLAY
+    _t3os_forget
   elif [[ -n ${T3OS_SCREEN:-} && ${DISPLAY:-} == "${T3OS_SCREEN#* }" &&
     ${T3OS_SCREEN% *} != "$_t3os_key" ]]; then
-    unset DISPLAY # inherited from the outer agent, not set explicitly
+    _t3os_forget # inherited from the outer agent, not set explicitly
   fi
   # Every account can write to /tmp. Trust a screen only in this user's own folder.
   if [[ -z ${DISPLAY:-} && -O /tmp/t3os-spaces && ! -L /tmp/t3os-spaces &&
@@ -27,6 +30,8 @@ if [[ $_t3os_key =~ ^[a-zA-Z0-9-]{1,64}$ ]]; then
     [[ ${T3OS_SCREEN:-} != "$_t3os_key $_t3os_display" ]] && # removed on purpose, such as env -u DISPLAY
     [[ $_t3os_display =~ ^:1[0-9][0-9]$ && -S /tmp/.X11-unix/X${_t3os_display#:} ]]; then
     export DISPLAY="$_t3os_display" T3OS_SCREEN="$_t3os_key $_t3os_display"
+    export XAUTHORITY="$HOME/.cache/t3os/spaces/$((10#${_t3os_display#:1}))/Xauthority"
   fi
 fi
 unset _t3os_key _t3os_display
+unset -f _t3os_forget

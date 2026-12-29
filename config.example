@@ -7,6 +7,7 @@
 PS4_USER=ps4
 
 # Language of the TV menu and of the ps4-* commands: en, es, or auto (the one of the system).
+# ps4-disk-guard only speaks English.
 # The panel follows each phone's own language.
 PS4_LANGUAGE=auto
 
@@ -29,5 +30,9 @@ PS4_SSH_KEY=
 PS4_TV_AUTOLOGIN=no
 
 # Disks that Linux may write to, although they are neither the one of the system nor a removable
-# stick. Full names of /dev/disk/by-id/, separated by spaces. Never list the console's own disk.
+# stick. Full names of /dev/disk/by-id/, separated by spaces. The console's own disk is refused here.
 PS4_WRITABLE_DISKS=
+
+# yes: with Tailscale, every device in your tailnet can reach the screens of the agents, with a VNC
+# password of eight characters, and use whatever is open there. no: Tailscale is not even called.
+PS4_SHARE_SCREENS=no

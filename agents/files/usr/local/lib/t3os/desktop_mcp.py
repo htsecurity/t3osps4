@@ -16,13 +16,15 @@ its app server restarts, so the process must stay small.
 
 install.sh registers it for each agent:
   claude mcp add --scope user desktop -- /usr/bin/python3 <this file>
-  ~/.codex/config.toml: [mcp_servers.desktop], with default_tools_approval_mode = "approve"
+  ~/.codex/config.toml: [mcp_servers.desktop]. Only the tools that look and do not act are
+  approved there. The rest follow the approval mode of the session
 """
 
 import base64
 import json
 import os
 import re
+import shlex
 import socket
 import stat
 import subprocess
@@ -42,7 +44,7 @@ CHROME = ["google-chrome", "--force-dark-mode", "--ozone-platform=x11", "--passw
 SCREENS = """You get a private screen for this session. The desktop tools show it and
 control it. It starts at your first desktop tool call. Call screen_info before
 you start a GUI app from the shell. Wait for its reply. Shells start headless
-and should then use the private DISPLAY. Check it before starting the app.
+and should then use the private DISPLAY and its XAUTHORITY. Check it before starting the app.
 To keep a GUI app open after its shell command ends, start it
 with `setsid -f` or the launch tool. The screen and its apps stop 30
 minutes after the session ends."""
@@ -166,8 +168,8 @@ def display() -> str:
                                  "label": f"{agent.capitalize()} · {os.path.basename(folder()) or '/'}"}))
             if old:
                 notices.append(f"Your old screen is gone. You now have a new empty screen, "
-                               f"DISPLAY={space['display']}. Start your apps again on "
-                               f"DISPLAY={space['display']}.")
+                               f"DISPLAY={space['display']}. Start your apps again on it, "
+                               f"with {prefix(space['display'])}.")
         return space["display"]
 
 
@@ -186,9 +188,32 @@ def told(text: str = "ok") -> str:
     return "\n".join([text, *extra])
 
 
+def xauthority(d: str) -> str:
+    """The file with the X11 key of display d, or "" if it is not a screen of t3os-space."""
+    home = os.path.expanduser("~")
+    number = re.fullmatch(r":(\d+)(?:\.0)?", d)
+    if not number:
+        return ""
+    n = int(number[1]) - 100
+    path = f"{home}/.config/t3os/main.xauth" if n == -1 else f"{home}/.cache/t3os/spaces/{n}/Xauthority"
+    return path if os.path.exists(path) else ""
+
+
+def prefix(d: str) -> str:
+    """What a shell command needs in front to reach display d."""
+    key = xauthority(d)
+    return f"DISPLAY={d}" + (f" XAUTHORITY={shlex.quote(key)}" if key else "")
+
+
+def on_screen(d: str) -> dict[str, str]:
+    """The environment of a program on display d."""
+    key = xauthority(d)
+    return {**os.environ, "DISPLAY": d, **({"XAUTHORITY": key} if key else {})}
+
+
 def run(*args: str, timeout: float = 30) -> bytes:
     """Runs a command on this session's screen and returns its stdout."""
-    out = subprocess.run(args, env={**os.environ, "DISPLAY": display()}, capture_output=True, timeout=timeout)
+    out = subprocess.run(args, env=on_screen(display()), capture_output=True, timeout=timeout)
     if out.returncode != 0:
         raise RuntimeError(out.stderr.decode(errors="replace").strip() or f"{args[0]} failed")
     # xdotool warns on both press and release but exits 0 and sends the other keys.
@@ -204,7 +229,7 @@ def spawn(args: list[str]) -> str:
     the space's slice as a systemd unit; returns the unit name, or "" when the
     screen is shared."""
     if SHARED_DISPLAY:
-        subprocess.Popen(args, env={**os.environ, "DISPLAY": SHARED_DISPLAY}, start_new_session=True,
+        subprocess.Popen(args, env=on_screen(SHARED_DISPLAY), start_new_session=True,
                          stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         return ""
     display()
@@ -215,7 +240,7 @@ def spawn(args: list[str]) -> str:
 
 
 def xprop(d: str, *args: str) -> str | None:
-    out = subprocess.run(["xprop", *args], env={**os.environ, "DISPLAY": d}, capture_output=True,
+    out = subprocess.run(["xprop", *args], env=on_screen(d), capture_output=True,
                          text=True, timeout=10)
     return out.stdout if out.returncode == 0 else None
 
@@ -225,7 +250,7 @@ def app_windows(d: str, first_only: bool = False) -> list[str] | None:
     without the tint2 top bar. None if the window manager is not up yet.
     Windows that close during the scan are skipped. first_only stops at the
     first app window."""
-    env = {**os.environ, "DISPLAY": d}
+    env = on_screen(d)
     out = xprop(d, "-root", "_NET_CLIENT_LIST")
     if out is None:
         raise RuntimeError(f"cannot read windows on {d}")
@@ -276,15 +301,25 @@ def tool(fn):
 
 def check_screen(d: str, kind: str) -> None:
     try:
-        probe = subprocess.run(["xdpyinfo", "-display", d], capture_output=True, timeout=30)
+        probe = subprocess.run(["xdpyinfo", "-display", d], env=on_screen(d), capture_output=True, timeout=30)
     except subprocess.TimeoutExpired:
         raise RuntimeError(f"{kind.capitalize()} screen {d} did not answer X11 within 30 seconds.") from None
     if probe.returncode:
         raise RuntimeError(f"Cannot connect to {kind} screen {d}.")
 
 
+def settings() -> dict[str, str]:
+    try:
+        with open(CONFIG) as f:
+            return dict(re.findall(r"^(\w+)='([^']*)'$", f.read(), re.M))
+    except OSError:
+        return {}
+
+
 def shared_on_tailnet(port: int) -> bool:
     # The daemon retries failed forwards when other screens open or close.
+    if settings().get("PS4_SHARE_SCREENS") != "yes":
+        return False
     try:
         status = subprocess.check_output(["tailscale", "serve", "status", "--json"],
                                          stderr=subprocess.DEVNULL, timeout=2)
@@ -295,13 +330,9 @@ def shared_on_tailnet(port: int) -> bool:
 
 def tunnel(host: str, port: int) -> str:
     """The commands to watch a screen from another computer, ready to copy."""
-    try:
-        with open(CONFIG) as f:
-            settings = dict(re.findall(r"^(\w+)='([^']*)'$", f.read(), re.M))
-    except OSError:
-        settings = {}
-    key = f"-i {settings['PS4_SSH_KEY']} " if settings.get("PS4_SSH_KEY") else ""
-    login = f"{settings.get('PS4_USER', 'YOUR_USER')}@{host}.local"
+    chosen = settings()
+    key = f"-i {chosen['PS4_SSH_KEY']} " if chosen.get("PS4_SSH_KEY") else ""
+    login = f"{chosen.get('PS4_USER', 'YOUR_USER')}@{host}.local"
     return (f"To watch or sign in from another computer: `ssh -N {key}-L {port}:localhost:{port} {login}`, "
             f"then open vnc://localhost:{port} in a VNC viewer. Its password is in ~/.config/t3os/screens-password")
 
@@ -317,7 +348,7 @@ def screen_info() -> str:
     s = current()
     d, host, port = s["display"], os.uname().nodename, s["port"]
     check_screen(d, "private")
-    shell = f'Run `echo "$DISPLAY"` in the next shell. If it differs, prefix GUI commands with DISPLAY={d}.'
+    shell = f'Run `echo "$DISPLAY"` in the next shell. If it differs, prefix GUI commands with {prefix(d)}.'
     if shared_on_tailnet(port):
         watch = f"To watch: vnc://{host}:{port} on the tailnet (without one, SSH tunnel to port {port})"
     else:

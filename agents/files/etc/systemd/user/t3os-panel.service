@@ -5,7 +5,7 @@ Wants=t3os-wm.service
 After=t3os-wm.service
 
 [Service]
-Environment=DISPLAY=:99
+Environment=DISPLAY=:99 XAUTHORITY=%h/.config/t3os/main.xauth
 ExecStart=/usr/local/lib/t3os/panel main
 Restart=on-failure
 RestartSec=10

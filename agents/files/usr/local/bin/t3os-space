@@ -21,6 +21,8 @@ the file is by-key/<key>.<N>, which agent-shell.sh does not read.
   t3os-space view N      show space N full screen, view only (F8 to take over)
   t3os-space menu        openbox pipe menu: live spaces, Chrome, a terminal
   t3os-space hold        create a space and keep it until Ctrl+C (testing)
+  t3os-space key FILE    make a new X11 key in FILE (t3os-display.service does this for :99)
+  t3os-space unshare     take the screens out of the tailnet, if they were ever there
 """
 
 import contextlib
@@ -31,10 +33,12 @@ import itertools
 import json
 import os
 import re
+import secrets
 import shutil
 import signal
 import socket
 import socketserver
+import struct
 import subprocess
 import sys
 import threading
@@ -51,6 +55,8 @@ MAIN_PORT = 5999  # the main screen, :99
 HOME = os.path.expanduser("~")
 MAX = 40
 KEEP = 30 * 60  # seconds that a screen waits for its session to come back
+CONFIG = "/etc/ps4-server/config"  # written by install.sh, as NAME='value' lines
+SHARED_ONCE = f"{HOME}/.config/t3os/shared-on-tailnet"  # there while the tailnet may have a screen
 KEEP_MAX = 3  # screens that can wait at once. Each one can hold a browser
 
 
@@ -66,6 +72,33 @@ def port(n: int) -> int:
     return 5910 + n
 
 
+def xauthority(n: int) -> str:
+    """The X11 key of screen n. desktop_mcp.py and agent-shell.sh work out the same path."""
+    return f"{HOME}/.cache/t3os/spaces/{n}/Xauthority"
+
+
+def make_key(path: str) -> None:
+    """Writes a new random key for an X server and its programs. Without one, the server lets in
+    every account of this machine. It goes in with no address and no number, which X11 takes as
+    "any": the name of the machine can change. Written here and not with `xauth add`, which has
+    the key in its arguments, where every account can read it."""
+    os.makedirs(os.path.dirname(path), mode=0o700, exist_ok=True)
+    parts = (b"", b"", b"MIT-MAGIC-COOKIE-1", secrets.token_bytes(16))
+    entry = struct.pack(">H", 0xFFFF) + b"".join(struct.pack(">H", len(part)) + part for part in parts)
+    fd = os.open(f"{path}.new", os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with open(fd, "wb") as f:
+        os.fchmod(fd, 0o600)
+        f.write(entry)
+    os.replace(f"{path}.new", path)
+
+
+def sharing_is_on() -> bool:
+    """The owner wants the tailnet to reach the screens. Only PS4_SHARE_SCREENS=yes says so."""
+    with contextlib.suppress(OSError), open(CONFIG) as f:
+        return "PS4_SHARE_SCREENS='yes'" in f.read().splitlines()
+    return False
+
+
 def tailscale_serve(*args: str) -> str:
     # The screen still works over SSH if Tailscale is missing or does not answer.
     with contextlib.suppress(FileNotFoundError, subprocess.TimeoutExpired):
@@ -79,6 +112,7 @@ def in_space(n: int, *argv: str, cwd: str | None = None, unit: str | None = None
     # an app when its first process ends, and `code .` and `app &` go on without that one.
     subprocess.run(["systemd-run", "--user", "--quiet", "--collect", "--expand-environment=no",
                     f"--slice=t3os-space-{n}.slice", "-E", f"DISPLAY={display(n)}",
+                    "-E", f"XAUTHORITY={xauthority(n)}",
                     *([f"--working-directory={cwd}"] if cwd else []),
                     *([f"--unit={unit}", "--property=ExitType=cgroup"] if unit else []),
                     "--", *argv], check=True)
@@ -319,11 +353,12 @@ class Spaces:
         return n
 
     def start(self, n: int, key: str) -> None:
-        """Starts the X server and the desktop of screen n, and shares it."""
+        """Starts the X server and the desktop of screen n, and shares it if the owner wants that."""
         # google-chrome looks for this folder and puts the profile of the screen in it.
         os.makedirs(f"{HOME}/.cache/t3os/spaces/{n}", mode=0o700)
+        make_key(xauthority(n))
         gpu = sorted(glob.glob("/dev/dri/renderD*"))[:1]
-        in_space(n, "Xvnc", display(n), "-geometry", "1440x900", "-depth", "24", "-localhost",
+        in_space(n, "Xvnc", display(n), "-auth", xauthority(n), "-geometry", "1440x900", "-depth", "24", "-localhost",
                  "-rfbport", str(port(n)), "-SecurityTypes", "VncAuth",
                  "-PasswordFile", f"{HOME}/.config/t3os/vncpasswd", "-AlwaysShared",
                  "-AcceptSetDesktopSize=0",  # a viewer must not change the size under the agent
@@ -346,19 +381,36 @@ class Spaces:
                     f.write(display(n) + "\n")
                 os.replace(f"{BY_KEY}/.{key}", f"{BY_KEY}/{key}")
 
-    def share(self) -> None:
-        """Makes `tailscale serve` match the open screens. The next call repeats what fails."""
+    def share(self, wanted: bool | None = None) -> None:
+        """Makes `tailscale serve` match the open screens. The next call repeats what fails.
+        While the owner does not want it, tailscale is not called, except to take out what was
+        shared before: `tailscale serve` remembers it, also after a restart."""
+        wanted = sharing_is_on() if wanted is None else wanted
+        if not wanted and not os.path.exists(SHARED_ONCE):
+            return
         with self.sharing:
-            status = tailscale_serve("status", "--json")
-            if not status:
-                return
-            ports = (json.loads(status) or {}).get("TCP") or {}
-            for n in range(1, MAX + 1):
-                on = ports.get(str(port(n)), {}).get("TCPForward") == f"localhost:{port(n)}"
-                if n in self.shared and not on:
-                    tailscale_serve("--bg", "--tcp", str(port(n)), f"tcp://localhost:{port(n)}")
-                elif on and n not in self.shared and not listens(n):  # else the user shares a program
-                    tailscale_serve(f"--tcp={port(n)}", "off")
+            if wanted:
+                os.makedirs(os.path.dirname(SHARED_ONCE), mode=0o700, exist_ok=True)
+                open(SHARED_ONCE, "w").close()
+            show, hide = self.to_share(wanted)
+            for n in show or ():
+                tailscale_serve("--bg", "--tcp", str(port(n)), f"tcp://localhost:{port(n)}")
+            for n in hide or ():
+                tailscale_serve(f"--tcp={port(n)}", "off")
+            if not wanted and self.to_share(False) == ([], []):
+                with contextlib.suppress(FileNotFoundError):
+                    os.remove(SHARED_ONCE)
+
+    def to_share(self, wanted: bool) -> tuple[list[int], list[int]] | tuple[None, None]:
+        """The screens that the tailnet should reach and does not, and the other way round."""
+        status = tailscale_serve("status", "--json")
+        if not status:
+            return None, None
+        ports = (json.loads(status) or {}).get("TCP") or {}
+        on = {n for n in range(1, MAX + 1) if ports.get(str(port(n)), {}).get("TCPForward") == f"localhost:{port(n)}"}
+        show = [n for n in range(1, MAX + 1) if wanted and n in self.shared and n not in on]
+        # A port that somebody uses without a screen on it is a program that the user shares.
+        return show, [n for n in on if (not wanted if n in self.shared else not listens(n))]
 
     def destroy(self, n: int) -> None:
         # New shell commands of the session stop using the screen. A newer screen
@@ -516,6 +568,10 @@ def main() -> None:
     cmd = sys.argv[1] if len(sys.argv) > 1 else ""
     if cmd == "daemon":
         daemon()
+    elif cmd == "key" and len(sys.argv) == 3:
+        make_key(sys.argv[2])
+    elif cmd == "unshare":
+        SPACES.share(wanted=False)
     elif cmd == "list":
         for n, label in live().items():
             print(f"{n}\t{display(int(n))}\t{port(int(n))}\t{label}")

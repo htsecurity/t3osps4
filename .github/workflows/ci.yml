@@ -24,10 +24,11 @@ jobs:
           cache: false
       - run: make lint
       - run: make test
-      # The invented disks of the tests cannot prove what a real kernel does with a read-only one.
+      # The invented disks of the tests cannot prove what a real kernel does with a read-only one,
+      # nor can an invented screen prove that another account stays out.
       - run: |
           sudo apt-get update -q
-          sudo apt-get install -y -q dmsetup
+          sudo apt-get install -y -q dmsetup tigervnc-standalone-server x11-utils
           make test-kernel
       # On the disks of this machine, without changing anything.
       - run: ./install.sh plan
@@ -53,6 +54,7 @@ jobs:
       - run: |
           test ! -e /etc/systemd/system/ps4-panel.service
           test ! -e /var/lib/ps4-server
+          sudo test ! -e /var/lib/private/ps4-panel
           ! curl -fsS -m 5 http://localhost/health
 
   secrets:
