@@ -1,0 +1,77 @@
+# Compatibility
+
+Checked on 29 December 2026.
+
+## What it has been tested on
+
+One console. The first column is my private installation, which this repository comes from. The version that you are reading has not run on any.
+
+| | My console | This version |
+|---|---|---|
+| Firmware | 12.00 | not run |
+| Model | CUH number not written down yet. It is not a Pro | not run |
+| Southbridge | Belize | not run |
+| Disk | 1 TB hard disk, with Linux in a file inside | not run |
+| Kernel | [7.3.4, "Server"](https://gitlab.com/rmuxnet/linux/-/releases/v7.3.4) | not run |
+| Loader | the "512 MB" one from WebKitty | not run |
+| GoldHEN | 2.4b19.3 | not run |
+| System | Ubuntu 26.04 | tests on a Mac, with invented disks and folders |
+| T3 Code | 0.1.18 with T3 Connect | not included |
+| Agents | Claude Code in use. Codex installed, without an account | not run |
+
+What I have seen work there: the light off, the fan targets, the panel from the phone, going back to PlayStation, the agents' screens, and T3 Code from outside the house.
+
+## What the installer asks for
+
+- Ubuntu 26.04 on an x86-64 processor, with systemd.
+- Something that only a PS4 kernel has: the folder `/sys/firmware/ps4`, a light called `ps4:*`, or Sony's own chips.
+- For the light and the fan, a kernel with those drivers. Without them the rest of the panel works, and it says that they cannot be read.
+
+Other distributions are refused. `--force-test` goes on anyway, and then you are the test.
+
+## Firmware
+
+The console needs a jailbreak at every start of Linux, so the firmware decides. These lists change every few days. Look at them, not at this page:
+
+| Source | What it says on 29 December 2026 |
+|---|---|
+| [Guide by DionKill](https://dionkill.github.io/ps4-linux-tutorial/information) | 5.05 to 14.02 |
+| [Linux loader](https://github.com/ArabPixel/ps4-linux-loader) | Ticks 5.05 and 7.00 to 14.05. Lists 6.00 to 6.72 without a tick |
+| [WebKitty](https://github.com/ArabPixel/WebKitty) | Ways in up to 14.02, and one for 14.04. The row for 14.05 is empty |
+
+**Do not update the console.** You cannot go back. If you are going to buy one, ask for the version first: Settings, System, System Information.
+
+## Models
+
+The guide says that every console that can run a homebrew enabler can run Linux, and that the three southbridges (Aeolia, Belize and Baikal) work since kernel 7.3. That is what the guide says; I have tried one.
+
+Known limits, from the [guide](https://dionkill.github.io/ps4-linux-tutorial/issues) and the [kernel](https://gitlab.com/rmuxnet/linux):
+
+- No suspend and no hibernation, on any model.
+- The graphics chip stays at its top speed when idle.
+- On the Pro, some drawing errors remain.
+- On consoles with the Aeolia southbridge, the network cable can keep one core busy.
+
+## Power
+
+Sony's own figures, in watts, with HD output. **They were measured with the PlayStation's system, not with Linux.** [Source](https://www.playstation.com/en-gb/legal/ecodesign/).
+
+| Model | Home menu | Streaming video | Playing, average of three games |
+|---|---|---|---|
+| Fat CUH-1016A | 83.7 | 92.8 | 137.3 |
+| Fat CUH-11xx | 77.6 | 81.9 | 115.1 |
+| Fat CUH-12xx | 65.9 | 67.5 | 95.1 |
+| Slim CUH-20xx | 48.5 | 52.5 | 82.8 |
+| Slim CUH-21xx | 41.8 | 47.0 | 75.2 |
+| Slim CUH-22xx | 40.0 | 46.9 | 78.2 |
+| Pro CUH-70xx | 60.4 | 59.3 | 126.1 |
+| Pro CUH-71xx | 58.5 | 57.4 | 139.0 |
+| Pro CUH-72xx | 53.9 | 54.7 | 146.4 |
+
+The three games are not the same for every model, so do not compare the last column.
+
+What nobody has measured, as far as I have found: a PS4 with Linux, idle or working. I have not measured mine either, and the console has no sensor for it. It takes a meter in the wall socket. If you have one, that number is worth more than this table.
+
+## Telling me about yours
+
+Open an issue with the model (CUH number, on the label underneath), southbridge, firmware, kernel (`uname -r`), where Linux is (USB, internal disk), and what `./install.sh plan` says. Before you paste it, remove the names of your disks if you have set `PS4_WRITABLE_DISKS`: they include the serial number. No photos of the TV with the QR.

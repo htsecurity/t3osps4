@@ -1,0 +1,88 @@
+# How it works
+
+Everything here goes on top of an Ubuntu 26.04 that is already running on the console. It is shell, Python and Go, in files that you can read before you install them.
+
+```
+phone ──T3 Connect──> T3 Code ──> Claude Code, Codex ──> private screens      agents/
+phone ──http, port 80──> ps4-panel ──one word──> ps4-request ──> systemd       server/
+                                                            └──> light, fan
+other computers ──SMB──> shared folder                                         server/
+every disk that does not hold this Linux: read-only                            disk-guard/
+Ubuntu 26.04 and a kernel for the PS4                                          not here
+```
+
+"On my console" below means the private installation that this comes from. This version has not run on a console yet.
+
+## The installer
+
+`install.sh` has four parts: `guard`, `panel`, `agents` and `tuning`. What each one does is in its own `part.sh`.
+
+- `plan` lists every file, package and service, and what the guard would do with your disks. It changes nothing.
+- A file that was already there is kept in `/var/lib/ps4-server/originals` and comes back when you remove the part. If you edited one of its files, your version is saved in `/var/lib/ps4-server/changed`.
+- It can be repeated. If it stops half way, run it again or remove the part.
+- The settings are in [config.example](../config.example). The file is read as a list, never run, and a value that does not fit is refused.
+
+The speed settings keep their own notes, in `/var/lib/ps4-tuning`.
+
+## The disk guard
+
+`ps4-disk-guard` runs at every start, before anybody can log in, and each time that a disk appears. It follows the running system down to the disks that hold it, through partitions, encryption, block maps, loop files, RAID and btrfs. Then it asks the kernel to refuse writes to all the others.
+
+| Where Linux is | What gets locked |
+|---|---|
+| A USB drive | The console's own disk, whole, and every other fixed disk |
+| Inside the console's disk, through a map of blocks that covers only its own file (mine) | The whole disk and its partitions. Linux writes through the map, which was already open |
+| A file inside the PlayStation's file system, as a loop device | Everything except what that file system is mounted from: it has to stay writable, and the guard says so |
+| A partition of the console's disk | The other partitions, by their names. The disk as a whole has to stay writable, and the guard says so |
+| It cannot tell | Nothing, and it says why |
+
+USB sticks that say that they are removable stay writable. So do the disks that you name in `PS4_WRITABLE_DISKS`.
+
+The lock is a flag in memory. Nothing is written to the disks, and it is gone when Linux closes. If a lock ever made Linux itself read-only, the guard opens that disk again.
+
+The second row depends on something that the kernel does: a map that is already open keeps writing over a disk marked read-only. The start-up program of my console relies on it. This program has a test for it against a real kernel, and that test has not been run yet.
+
+## The panel
+
+A web server written in Go, with no libraries from outside. Its page asks for the state every five seconds: disk space, memory, the hottest sensor, time on, light, fan, and whether the shared folder, T3 Code and Jellyfin answer. Jellyfin is not installed by this; the page shows a card for it only if you have it.
+
+**It cannot do anything by itself.** To change something it leaves one word in a file, such as `light-off` or `poweroff`. systemd sees the file and starts `ps4-request`, as root, which knows eleven words and refuses the rest.
+
+**Codes.** The console makes a code of twelve characters for the house. It opens the panel and the shared folder, and the TV shows it with a QR. `sudo ps4-code` makes another one that lasts ten minutes, to give in a chat, so that you can ask an agent for it without walking to the TV. It is tried on the panel before it is shown. Its end is counted in seconds since the start, because the clock of the console jumps when it gets network. What a ten-minute code really gives today: [SECURITY.md](../SECURITY.md#not-fixed-yet).
+
+**Light.** The kernel driver offers one file for each colour. To turn the light off, the program writes 255 and then 0 to the same colour; a 0 alone does nothing. The driver cannot say what the light shows, so the panel remembers what you chose. On my console the light goes off; I checked it by eye.
+
+**Fan.** There is no speed to choose. The console has its own controller, and what you choose is the temperature that it tries to hold:
+
+| Choice | Target |
+|---|---|
+| Normal | 75 °C, what the driver sets at every start |
+| Cool | 68 °C |
+| Maximum | 60 °C |
+
+On my console, with the eight cores busy, Normal reached 70 °C and Maximum went down to 58 °C in a minute. When Linux closes, it goes back to 75.
+
+**TV.** When your user signs in on the TV, it shows the QR, the address and a menu with one key for each thing: PlayStation, turn off, terminal, information, and Wi-Fi if the system has `nmtui`. After five minutes the screen goes almost black.
+
+**Restart the services** means `systemctl soft-reboot`: programs restart and the kernel stays. A real restart would return the console to PlayStation.
+
+## The agents
+
+Parts of t3os 0.0.8. The differences are listed one by one in [agents/CHANGES.md](../agents/CHANGES.md).
+
+- A service gives each agent session a virtual screen of its own, with its own mouse and keyboard, so two agents do not get in each other's way. The screen waits for 30 minutes after the session ends. Each one can use up to 3 GB of memory.
+- The agents get tools to see that screen and use it. You can watch it over SSH with a VNC viewer; the tool gives you the command.
+- Claude Code, Codex and Google Chrome are installed for the whole system. The first two update themselves each hour.
+- Both agents read [a guide](../agents/AGENTS.md.in) written for this machine: never restart it, never write to other disks, how slow it is.
+
+The t3os installer is not used. It is made for a PC, and it installs watchdogs that restart the machine. Here a restart ends in PlayStation.
+
+T3 Code is not included. It is what connects your phone with the agents, and it has its own installer.
+
+## Speed settings
+
+Three steps that you can undo one by one: less data waiting to be written, more compressed memory, and priorities. What they do and what I measured: [tuning/README.md](../tuning/README.md).
+
+## Tests
+
+`make test` runs what can run on any computer. It uses invented disks, folders and commands. `make lint` checks the code. `make test-kernel` tries the guard on a real Linux kernel; it needs root and makes its own small disks. The CI of the repository also installs and removes the panel on a machine that is thrown away. It has not run yet, because nothing was published before.
