@@ -90,6 +90,11 @@ class ExampleTest(unittest.TestCase):
         self.wait_for(lambda: phone.value(f"{CHART}.getAttribute('aria-valuemax')") == "149", 10)
         return phone
 
+    def later(self, phone, seconds):
+        """The answer of some seconds later, now."""
+        phone.value(f"{CHART}.querySelector('svg').firstElementChild.id = 'before'; window.at += {seconds}; dispatchEvent(new Event('online'))")
+        self.wait_for(lambda: not phone.value("Boolean(document.getElementById('before'))"), 10)
+
     def test_the_numbers_of_the_console_reach_the_page(self):
         session = self.enter()
         self.assertEqual(self.ask("GET", "/api/stats")[0], 401)
@@ -146,6 +151,24 @@ class ExampleTest(unittest.TestCase):
         phone.value("document.querySelector('.way-home').focus()")
         phone.key("Tab", 9)
         self.assertEqual(marked_on(phone), 149, "the keyboard starts at the newest measure")
+
+    @unittest.skipUnless(find_browser(), "needs Chrome")
+    def test_a_mark_goes_away_with_its_measure(self):
+        phone = self.open_with_full_charts()
+        words = lambda: phone.value(f"{CHART}.getAttribute('aria-valuetext')").split()[-1]
+        phone.finger(middle(phone, CHART))
+        value = words()
+        self.later(phone, 140)
+        self.assertEqual((marked_on(phone), words()), (4, value), "the same measure, now near the left edge")
+        self.later(phone, 20)
+        self.assertIsNone(marked_on(phone), "it is older than what the chart shows")
+
+        # The keyboard keeps its place: the oldest measure is where Home goes, and the arrows go on from there.
+        phone.key("Home", 36)
+        self.later(phone, 2)
+        self.assertEqual(marked_on(phone), 0)
+        phone.key("ArrowRight", 39)
+        self.assertEqual(marked_on(phone), 1)
 
     @unittest.skipUnless(find_browser(), "needs Chrome")
     def test_a_name_is_never_under_its_number(self):

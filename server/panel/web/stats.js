@@ -204,7 +204,8 @@ function showTip(chart, point, left, width) {
   tip.style.left = `${Math.max(0, Math.min(free, wanted))}px`;
 }
 
-// For whoever does not see the chart. With a mark, these words stay the same while the line moves on.
+// For whoever does not see the chart. With a mark, these words stay the same while the line moves on, until the
+// measure is too old for the chart.
 function tellSlider({ box, format, lines }, points, marked) {
   const point = marked ?? points.at(-1);
   if (!point) return;
@@ -331,7 +332,12 @@ function render() {
   showLegend("disk-legend", DISK);
   showPrograms(data.programs);
   setText(byId("uptime"), uptime === null ? "" : fill(text.onFor, { time: durationText(uptime) }));
-  for (const chart of Object.values(CHARTS)) draw(chart);
+  for (const chart of Object.values(CHARTS)) {
+    // A mark goes away with its measure. The one of the keyboard stays at the edge, or Home would lose its place.
+    const gone = chart.marked !== null && chart.marked < data.at - data.span;
+    if (gone && !chart.box.matches(":focus-visible")) chart.marked = null;
+    draw(chart);
+  }
 }
 
 // What there is to see: loading, live or lost
