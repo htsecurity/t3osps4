@@ -13,7 +13,7 @@ Convierte una PS4 que ya arranca Linux en un pequeño servidor de casa para agen
 - En mi consola, una PS4: Ubuntu 26.04, T3 Code 0.1.18 y Claude Code. La enlacé una vez y desde entonces la uso con el móvil, en casa y fuera. La luz se apaga desde el móvil: lo he visto con mis ojos.
 - En la PS4 trabajan los agentes, no los modelos de IA. Los modelos están en la nube y van con tu propia cuenta.
 - El panel, las pantallas de los agentes y los ajustes de velocidad salen de lo que tengo montado, limpios, con otros nombres y traducidos. El instalador y el candado de discos son nuevos. **Esta versión todavía no se ha probado en ninguna PS4.** Sus pruebas pasan en un Mac, con discos y carpetas inventados.
-- La película enseña mi propia consola. La página de estadísticas, el escritorio y Blender con la gráfica de la PS4 no están en este repositorio.
+- La película es una animación de lo que hace mi propia consola. La página de estadísticas, el escritorio y Blender con la gráfica de la PS4 no están en este repositorio.
 - Es la versión 0.1. Un problema de seguridad [queda abierto a propósito](SECURITY.md#what-stays-open-on-purpose) (en inglés): con la parte `agents`, un agente que trabaja en un entorno aislado puede salir de él. Por eso el instalador pregunta antes de ponerla.
 
 ## Qué lleva

@@ -20,7 +20,7 @@ If that is too much for you, install only `guard` and `panel`.
 - **A guest can do almost everything that you can**: light, fan, restart the services, turn off. A guest cannot see the code of the house, and in the list of devices sees only their own.
 - **The panel never shows the code of the house.** It is on the TV, and nowhere on the page.
 - **You can log out one device, or all of them**, in "Who is in". Each one has a random session of its own, and the console keeps only its hash. A new code for the house also ends all of them.
-- **Wrong codes are limited for each address of the network**: eight in a row, and then one every ten seconds. Somebody who tries codes does not lock you out from your own phone. Behind it there is a much larger limit for everybody, so many devices together could still do it for a while.
+- **Wrong codes are limited for each address of the network**: eight in a row, and then one every ten seconds. Somebody who tries codes does not lock you out from your own phone. Behind it there is a much larger limit for everybody, so many addresses together could still do it for a while, even if one device takes them all.
 - **An order needs more than the cookie.** Browsers do not separate cookies by port, so T3 Code or Jellyfin on the same address receive it too. For that reason an order also needs a second key, which the page keeps apart and sends in a header of its own, and the exact origin of the page.
 
 ## What the agents may do

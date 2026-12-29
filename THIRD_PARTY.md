@@ -13,7 +13,7 @@ What was changed in the t3os files, one by one: [agents/CHANGES.md](agents/CHANG
 
 The MIT licence covers the code, not the names. T3 Tools has a [trademark policy](https://github.com/pingdotgg/t3code/blob/main/TRADEMARK.md) for its names and logos. None of its logos is here, and neither is the picture of t3os.
 
-In `agents/`, the guide, the settings of Codex and the look of Openbox are adapted from t3os too; that list says which lines. The rest of this repository was written for this project, under the [MIT licence](LICENSE).
+In `agents/`, the guide, the settings of Codex and the look of Openbox are adapted from t3os too; that list says which parts. The rest of this repository was written for this project, under the [MIT licence](LICENSE).
 
 ## Downloaded by the installer
 
