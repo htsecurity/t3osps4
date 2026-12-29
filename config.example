@@ -1,0 +1,33 @@
+# Settings of install.sh. Every one has a safe value already, so this file is optional.
+# To change something: cp config.example config, edit it, and run install.sh plan again.
+# One NAME=value in each line, without quotes. install.sh refuses values that it does not understand.
+
+# The Linux account that uses the console. It must exist already. The agents, T3 Code and the
+# shared folder work as this user.
+PS4_USER=ps4
+
+# Language of the TV menu and of the ps4-* commands: en, es, or auto (the one of the system).
+# The panel follows each phone's own language.
+PS4_LANGUAGE=auto
+
+# Empty leaves the time zone and the keyboard of the TV as they are.
+# Examples: PS4_TIMEZONE=Europe/London and PS4_KEYBOARD=gb
+PS4_TIMEZONE=
+PS4_KEYBOARD=
+
+# The folder that the home network sees. Films and music go here. It is never deleted.
+PS4_SHARE_DIR=/srv/shared
+
+# Where the agents are told to keep projects. ~ is the home of PS4_USER.
+PS4_PROJECTS_DIR=~/projects
+
+# Path of your SSH key ON YOUR OWN COMPUTER, such as ~/.ssh/ps4. It is only used to print complete
+# commands to copy. The key itself never goes to the console.
+PS4_SSH_KEY=
+
+# yes: the TV opens the menu without asking for a password. Whoever is at the TV is then PS4_USER.
+PS4_TV_AUTOLOGIN=no
+
+# Disks that Linux may write to, although they are neither the one of the system nor a removable
+# stick. Full names of /dev/disk/by-id/, separated by spaces. Never list the console's own disk.
+PS4_WRITABLE_DISKS=
