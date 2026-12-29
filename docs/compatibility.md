@@ -25,15 +25,17 @@ What I have seen work there: the light off, the fan targets, the panel from the 
 
 On 29 December 2026 this version was installed, used and removed, with restarts in between, on an Ubuntu 26.04 virtual machine, with Ubuntu's own kernel, 7.0. **Its processor was ARM and not the PS4's x86-64.** So the panel was built for ARM, and Chrome, Claude Code and Codex were the ARM ones.
 
+The statistics page came later. It was tried the same night on another machine like that one, with only `guard` and `panel`.
+
 | Part | What was seen there |
 |---|---|
 | `guard` | With Linux on a disk of its own, and with Linux in a file inside partition 27 of an encrypted disk, through a map, as in my console: the orders that erase disks failed, and Linux went on writing and starting. Also with Linux in a file as a loop device: the partition that holds it stays writable, and the guard says `partial`. In both, that partition was ext4, not the PlayStation's own format. With swap in use on a locked disk, a disk connected later was locked and the swap was turned off |
-| `panel` | Getting in with both codes, logging out, wrong codes, orders without the key, the shared folder, the name on the network, restart the services and turn off |
+| `panel` | Getting in with both codes, logging out, wrong codes, orders without the key, the shared folder, the name on the network, restart the services and turn off. The statistics page: closed without a session, and with one, its processor, memory, swap, network, disk and programs agreed with `top`, `free`, `df`, `/proc/net/dev`, `/proc/diskstats` and `fio`. A jump of the clock did not break its five minutes; restarting the service empties them. That machine has no graphics chip and no temperature sensor, and the page said `Not available` for both. The permission for the graphics was tried with an invented graphics file: it opens only for reading, and the disks stay closed |
 | `agents` | The programs, two screens at once, and typing in Chrome. The tools were called by hand, because no agent was signed in |
 | `tuning` | The values applied, kept after a restart, and back to the old ones after removing it. Not whether they make anything faster |
 | Removing all of it | The files, services, settings of the kernel and time zone of before came back. What stayed is what the installer says that stays: Ubuntu's packages, Chrome, Claude Code, Codex, the shared folder and your projects |
 
-**Not tried anywhere in this form**: the statistics page and its permission to read the graphics chip, which came later, the light, the fan, going back to PlayStation, the check that this is a PS4, a screen with graphics, T3 Code, an agent that works with its account, a real Tailscale, and everything on x86-64.
+**Not tried anywhere in this form**: the graphics and the temperature of the statistics page, the light, the fan, going back to PlayStation, the check that this is a PS4, a screen with graphics, T3 Code, an agent that works with its account, a real Tailscale, and everything on x86-64.
 
 ## What mine is made of
 

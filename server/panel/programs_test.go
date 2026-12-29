@@ -70,7 +70,7 @@ func TestTopPrograms(t *testing.T) {
 		"6": {"back", 800, 5, 1},  // a counter that went back
 		"7": {"new", 50, 80, 999}, // it began in between
 	}
-	want := []Program{{"new", 25, 999, 1}, {"node", 20, 50, 2}, {"old", 10, 5, 1}, {"back", 0, 1, 1}, {"systemd", 0, 11, 1}}
+	want := []Program{{"new", 25, 999, 1}, {"node", 20, 50, 2}, {"old", 10, 5, 1}, {"systemd", 0, 11, 1}, {"back", 0, 1, 1}}
 	if got := topPrograms(before, after, 200); fmt.Sprint(got) != fmt.Sprint(want) {
 		t.Errorf("programs = %v\nwant       %v", got, want)
 	}

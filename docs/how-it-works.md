@@ -87,7 +87,7 @@ The kernel of the PS4 has no file that says how busy the graphics chip is. So th
 
 What cannot be read says "Not available", and its line breaks. For the graphics, `journalctl -u ps4-panel | grep graphics` says why. No gap is filled in. The times are counted since the panel started, because the clock of the console jumps when it gets network. **There are no watts**: the console has no sensor for that.
 
-What it costs has not been measured on a PS4. On a Mac with an Apple processor, with an invented console of 26 processes, the panel used about 1 % of one core with nobody looking and a little more with the page open. A PS4 is much slower. To see it on yours: `systemctl show ps4-panel -p CPUUsageNSec`, twice, a minute apart.
+What it costs has not been measured on a PS4. On a Mac with an Apple processor, with an invented console of 26 processes, the panel used about 1 % of one core with nobody looking and a little more with the page open. On the virtual machine, with two cores of an Apple processor and no graphics chip to read, it used 0.12 % of one core with nobody looking, 0.44 % with the page open, and 8 MB of memory. A PS4 is much slower. To see it on yours: `systemctl show ps4-panel -p CPUUsageNSec`, twice, a minute apart.
 
 `make example` opens the panel on any computer that has Go, with an invented console behind it.
 

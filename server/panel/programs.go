@@ -37,8 +37,8 @@ type process struct {
 	memory  uint64
 }
 
-// readProcesses returns nil when /proc hides the processes of others (its option "hidepid"): a list
-// with only the panel in it would look like an answer.
+// readProcesses returns nil when the service may not see the processes of others (ProtectProc=invisible
+// in its unit): a list with only the panel in it would look like an answer.
 func readProcesses(folder string) map[string]process {
 	numbers, err := os.ReadDir(folder)
 	if err != nil {
@@ -145,5 +145,7 @@ func topPrograms(before, after map[string]process, ticks uint64) []Program {
 			top[one.Name] = one
 		}
 	}
-	return slices.SortedFunc(maps.Values(top), func(a, b Program) int { return cmp.Or(cmp.Compare(b.CPU, a.CPU), cmp.Compare(a.Name, b.Name)) })
+	return slices.SortedFunc(maps.Values(top), func(a, b Program) int {
+		return cmp.Or(cmp.Compare(b.CPU, a.CPU), cmp.Compare(b.Memory, a.Memory), cmp.Compare(a.Name, b.Name))
+	})
 }
