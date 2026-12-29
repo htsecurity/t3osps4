@@ -19,8 +19,9 @@ Ubuntu 26.04 and a kernel for the PS4                                          n
 
 - `plan` lists every file, package and service, and what the guard would do with your disks. It changes nothing.
 - A file that was already there is kept in `/var/lib/ps4-server/originals` and comes back when you remove the part. If you edited one of its files, your version is saved in `/var/lib/ps4-server/changed`.
-- It can be repeated. If it stops half way, run it again or remove the part.
-- Ubuntu copies some settings into its start-up files in `/boot` when it updates the kernel. After removing a part those copies would still act at each start, so the installer looks for them and tells you the command that takes them out. A PS4 starts Linux in another way, and may have none.
+- It can be repeated. If it stops half way, run it again or remove the part. If the power went while Ubuntu's packages were being installed, it finishes those first (`dpkg --configure -a`).
+- Some settings also change the kernel that is running. The installer notes what they were, and removing the part puts them back at once, without a restart.
+- Ubuntu copies some settings into its start-up files in `/boot` when it updates the kernel. After removing a part its copies would still act at each start, so the installer looks for the ones that belong to nothing installed, and tells you the command that takes them out. A PS4 starts Linux in another way, and may have none.
 - The settings are in [config.example](../config.example). The file is read as a list, never run, and a value that does not fit is refused.
 
 The speed settings keep their own notes, in `/var/lib/ps4-tuning`.
@@ -44,7 +45,7 @@ The guard leaves one word about how it ended: `locked`, `partial` or `unknown`. 
 
 The lock is a flag in memory. Nothing is written to the disks, and it is gone when Linux closes. If a lock ever made Linux itself read-only, the guard opens that disk again.
 
-The flag does not stop the kernel from writing to swap that is already on. So the guard turns off any swap on the disks that it locks, and the installer refuses if `/etc/fstab` would mount one of them for writing or use its swap at the start.
+The flag does not stop the kernel from writing to swap that is already on. So the guard also turns off any swap on the disks that it locks. The locks go first, because to empty a swap can take minutes. When a disk is connected it is udev that calls the guard, and udev does not let its programs stop swap or mounts, so a service does that part: `ps4-disk-guard-again`. The same service looks once more at each start, when the swap of `/etc/fstab` is on. If the swap does not fit in memory it stays on, and the word is `partial`. The installer refuses if `/etc/fstab` would mount one of them for writing or use its swap at the start.
 
 The second row depends on something that the kernel does: a map that is already open keeps writing over a disk marked read-only. The start-up program of my console relies on it. I saw it on Ubuntu's kernel 7.0, on a virtual machine that started from a map like that: Linux wrote through it, and the rest of the disk did not change. `make test-kernel` checks it too. I have not seen it with this guard on the PS4's kernel.
 

@@ -27,13 +27,13 @@ On 29 December 2026 this version was installed, used and removed, with restarts 
 
 | Part | What was seen there |
 |---|---|
-| `guard` | With Linux on a disk of its own, and with Linux in a file inside partition 27 of an encrypted disk, through a map, as in my console: the orders that erase disks failed, and Linux went on writing and starting. The partition that holds the file was ext4, not the PlayStation's own format |
+| `guard` | With Linux on a disk of its own, and with Linux in a file inside partition 27 of an encrypted disk, through a map, as in my console: the orders that erase disks failed, and Linux went on writing and starting. Also with Linux in a file as a loop device: the partition that holds it stays writable, and the guard says `partial`. In both, that partition was ext4, not the PlayStation's own format. With swap in use on a locked disk, a disk connected later was locked and the swap was turned off |
 | `panel` | Getting in with both codes, logging out, wrong codes, orders without the key, the shared folder, the name on the network, restart the services and turn off |
 | `agents` | The programs, two screens at once, and typing in Chrome. The tools were called by hand, because no agent was signed in |
 | `tuning` | The values applied, kept after a restart, and back to the old ones after removing it. Not whether they make anything faster |
-| Removing all of it | What was there before came back. What stayed is what the installer says that stays |
+| Removing all of it | The files, services, settings of the kernel and time zone of before came back. What stayed is what the installer says that stays: Ubuntu's packages, Chrome, Claude Code, Codex, the shared folder and your projects |
 
-**Not tried anywhere in this form**: the light, the fan, going back to PlayStation, the check that this is a PS4, a screen with graphics, T3 Code, an agent that works with its account, a real Tailscale, Linux in a file as a loop device started for real, and everything on x86-64.
+**Not tried anywhere in this form**: the light, the fan, going back to PlayStation, the check that this is a PS4, a screen with graphics, T3 Code, an agent that works with its account, a real Tailscale, and everything on x86-64.
 
 ## What mine is made of
 
