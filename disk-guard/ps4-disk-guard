@@ -1,0 +1,456 @@
+#!/usr/bin/python3 -I
+"""ps4-disk-guard: makes every disk that does not hold this Linux read-only.
+
+A PS4's internal disk has the PlayStation's system, games and saves, and Linux can write to all
+of it. This asks the kernel to refuse that, so that a wrong `dd`, `mkfs` or `mount` fails.
+It stops accidents. It does not stop root, who can clear the same flag.
+The flag lives in memory: nothing is written to the disks, and it is gone when Linux closes.
+
+  ps4-disk-guard plan          say what would be locked and why; changes nothing
+  ps4-disk-guard apply         lock it (at every start, and when udev sees a new disk)
+  ps4-disk-guard check-fstab   fail if /etc/fstab needs to write to a disk that would be locked
+
+How it decides:
+  1. It follows the running root down to the disks that hold it: partitions, device-mapper
+     (encryption, LVM, block maps) and loop files, one inside the other.
+  2. Every other fixed disk is locked, with its partitions and whatever is stacked on them.
+     USB sticks that say that they are removable stay writable, and so do the disks named in
+     /etc/ps4-server/writable-disks, one /dev/disk/by-id/... in each line.
+  3. A USB disk that holds the root is left alone: all of it belongs to this Linux.
+  4. The console's own disk, when it holds the root, is locked around it. What the root is mounted from
+     stays writable. What it only reaches through device-mapper can be locked, because a map
+     that is already open keeps writing and the kernel refuses only whoever opens the disk by name.
+  5. If it cannot tell which disk holds the root, it locks nothing and says so.
+"""
+import contextlib
+import fcntl
+import os
+import re
+import stat
+import struct
+import subprocess
+import sys
+
+EXCEPTIONS = "/etc/ps4-server/writable-disks"
+NAMED = "named in writable-disks"
+MOUNTED = "this Linux is mounted from it"
+RUN = "/run/ps4-server"   # for the TV menu, the panel and ps4-status
+BLKROSET = 0x125D         # include/uapi/linux/fs.h: _IO(0x12, 93)
+LOOP_GET_STATUS64 = 0x4C05
+LOOP_INFO64_BYTES = 232
+OPTICAL = 5               # SCSI device type of a disc drive
+USER_PARTITION = 27       # the PlayStation keeps games and saves here; no other disk has so many
+
+
+class Unknown(Exception):
+    """Something about the disks could not be read. The message says what."""
+
+
+def read(path, default=""):
+    try:
+        with open(path) as f:
+            return f.read().strip()
+    except OSError:
+        return default
+
+
+def device_number(value):
+    """A 64-bit dev_t of the Linux kernel as "major:minor"."""
+    return f"{(value >> 8) & 0xFFF}:{(value & 0xFF) | ((value >> 12) & 0xFFF00)}"
+
+
+def unescape(text):
+    """/proc writes a space in a path as \\040."""
+    return re.sub(r"\\([0-7]{3})", lambda m: chr(int(m[1], 8)), text)
+
+
+class System:
+    """What the kernel says about the disks. The tests give it another /sys and /proc."""
+
+    def __init__(self, root="/"):
+        self.root = root
+        self.block = os.path.join(root, "sys/class/block")
+
+    def file(self, path):
+        return os.path.join(self.root, path.lstrip("/"))
+
+    def names(self):
+        """Every device that has a file in /dev."""
+        return sorted(name for name in os.listdir(self.block) if os.path.exists(f"{self.block}/{name}/dev"))
+
+    def attribute(self, name, attribute, default=""):
+        return read(f"{self.block}/{name}/{attribute}", default)
+
+    def place(self, name):
+        """Where the device hangs, as a path of /sys/devices."""
+        return os.path.realpath(f"{self.block}/{name}")
+
+    def label(self, name):
+        """What people know it by."""
+        mapped = self.attribute(name, "dm/name")
+        return f"/dev/mapper/{mapped}" if mapped else f"/dev/{name}"
+
+    def by_number(self, number):
+        path = self.file(f"/sys/dev/block/{number}")
+        return os.path.basename(os.path.realpath(path)) if os.path.exists(path) else None
+
+    def by_path(self, path):
+        """The device behind a name in /dev, such as /dev/disk/by-id/..., or None."""
+        try:
+            info = os.stat(self.file(path))
+        except OSError:
+            return None
+        return self.by_number(f"{os.major(info.st_rdev)}:{os.minor(info.st_rdev)}") if stat.S_ISBLK(info.st_mode) else None
+
+    def is_partition(self, name):
+        return os.path.exists(f"{self.block}/{name}/partition")
+
+    def disk_of(self, name):
+        return os.path.basename(os.path.dirname(self.place(name))) if self.is_partition(name) else name
+
+    def partitions(self, disk):
+        return [n for n in self.names() if self.is_partition(n) and self.disk_of(n) == disk]
+
+    def is_physical(self, disk):
+        """Loop, zram and device-mapper have no hardware behind them."""
+        return os.path.exists(f"{self.block}/{disk}/device")
+
+    def is_usb(self, disk):
+        return re.search(r"/usb\d+/", self.place(disk) + "/") is not None
+
+    def is_playstation(self, disk):
+        """Also when it is in a USB case, or behind a USB bridge inside the console."""
+        return any(self.attribute(name, "partition") == str(USER_PARTITION) for name in self.partitions(disk))
+
+    def is_linux_usb(self, disk):
+        return self.is_usb(disk) and not self.is_playstation(disk)
+
+    def is_optical(self, disk):
+        return disk.startswith("sr") or self.attribute(disk, "device/type") == str(OPTICAL)
+
+    def slaves(self, name):
+        with contextlib.suppress(OSError):
+            return sorted(os.listdir(f"{self.block}/{name}/slaves"))
+        return []
+
+    def is_mapped(self, name):
+        return os.path.isdir(f"{self.block}/{name}/dm")
+
+    def is_loop(self, name):
+        return os.path.isdir(f"{self.block}/{name}/loop")
+
+    def loop_file_device(self, name):
+        """The device with the file of a loop device, as "major:minor". Asked to the kernel: the
+        path in /sys is the one of the start-up program and may not exist any more."""
+        info = bytearray(LOOP_INFO64_BYTES)
+        try:
+            fd = os.open(self.file(f"/dev/{name}"), os.O_RDONLY | os.O_CLOEXEC)
+            try:
+                fcntl.ioctl(fd, LOOP_GET_STATUS64, info)
+            finally:
+                os.close(fd)
+        except OSError as e:
+            raise Unknown(f"cannot ask {name} for its file: {e.strerror}") from None
+        file_system, _, itself = struct.unpack_from("=QQQ", info)
+        return device_number(itself or file_system)   # itself: the "file" is a block device
+
+    def companions(self, name):
+        """The other devices of a btrfs file system that uses several."""
+        pools = self.file("/sys/fs/btrfs")
+        with contextlib.suppress(OSError):
+            for pool in os.listdir(pools):
+                members = os.path.join(pools, pool, "devices")
+                if os.path.exists(f"{members}/{name}"):
+                    return sorted(os.listdir(members))
+        return [name]
+
+    def mounts(self):
+        """(device or None, place, source, can write) of every mount, in order."""
+        found = []
+        for line in read(self.file("/proc/self/mountinfo")).splitlines():
+            fields, _, rest = line.partition(" - ")
+            fields, rest = fields.split(" "), rest.split(" ")
+            if len(fields) >= 6 and len(rest) >= 3:
+                source = unescape(rest[1])
+                # btrfs and others show an invented number, with the real device as the source.
+                name = self.by_number(fields[2]) or (self.by_path(source) if source.startswith("/dev/") else None)
+                found.append((name, unescape(fields[4]), source, "rw" in rest[2].split(",")))
+        return found
+
+    def set_read_only(self, name, value=True):
+        """Raises OSError if the kernel refuses. Opened for reading: that wakes nothing in udev."""
+        fd = os.open(self.file(f"/dev/{name}"), os.O_RDONLY | os.O_CLOEXEC | os.O_NONBLOCK)
+        try:
+            fcntl.ioctl(fd, BLKROSET, struct.pack("i", int(value)))
+        finally:
+            os.close(fd)
+
+    def remount_read_only(self, place):
+        return subprocess.run(["mount", "-o", "remount,ro", place], capture_output=True).returncode == 0
+
+    def is_read_only(self, name):
+        return self.attribute(name, "ro") == "1"
+
+
+class Plan:
+    """What to lock, what stays writable and why, and what the owner must know."""
+
+    def __init__(self):
+        self.lock = []       # devices to make read-only
+        self.keep = {}       # device -> why it stays writable
+        self.warnings = []
+        self.root = None     # device of the running root
+        self.under_root = []   # devices to lock that the root writes through
+        self.exposed = []    # devices of the console's own disk that have to stay writable
+        self.place = None    # "internal" or "usb"
+        self.known = True    # False: nothing can be locked safely
+
+
+def find_root(system):
+    """The device that "/" is mounted from."""
+    at_root = [m for m in system.mounts() if m[1] == "/"]
+    if not at_root:
+        raise Unknown("/proc/self/mountinfo does not show what is mounted on /")
+    name, _, source, _ = at_root[-1]   # the last one is on top
+    if not name:
+        raise Unknown(f"the running system is not on a disk that can be recognised ({source})")
+    return name
+
+
+def lower(system, name):
+    """The devices right under a stacked one, and whether it is device-mapper that joins them."""
+    if system.is_loop(name):
+        number = system.loop_file_device(name)
+        below = system.by_number(number)
+        if not below:
+            raise Unknown(f"the file of {name} is on a file system without a disk that can be recognised ({number})")
+        return [below], False
+    return system.slaves(name), system.is_mapped(name)
+
+
+def follow(system, name, needs_name=True, seen=None):
+    """Goes down from a device to its disks. Returns {device: needs_name}. needs_name says that
+    someone may still open the device by its name to write, as mounting does, so it must stay
+    writable. Under device-mapper that is over: the map has it open already."""
+    seen = {} if seen is None else seen
+    if seen.get(name, False) or (name in seen and not needs_name):
+        return seen
+    seen[name] = needs_name
+    if system.is_partition(name):
+        # A whole disk that is read-only makes its partitions read-only too.
+        return follow(system, system.disk_of(name), needs_name, seen)
+    if system.is_physical(name):
+        return seen
+    below, mapped = lower(system, name)
+    if not below:
+        raise Unknown(f"{system.label(name)} does not say which disk is under it")
+    for device in below:
+        follow(system, device, needs_name and not mapped, seen)
+    return seen
+
+
+def allowed_devices(system, allowed, plan):
+    """The devices that the owner wants writable, with everything that they are made of."""
+    found = set()
+    for path in allowed:
+        name = system.by_path(path)
+        if not name:
+            plan.warnings.append(f"{path} is in writable-disks, but it is not connected now")
+            continue
+        found.add(name)
+        if system.is_partition(name):
+            found.add(system.disk_of(name))
+        elif system.is_physical(name):
+            found.update(system.partitions(name))
+    return found
+
+
+def decide(system, allowed=()):
+    plan = Plan()
+    try:
+        plan.root = find_root(system)
+        chain = {}
+        for name in system.companions(plan.root):
+            follow(system, name, seen=chain)
+    except Unknown as e:
+        plan.known = False
+        plan.warnings.append(f"NOTHING IS LOCKED: {e}")
+        return plan
+    root_disks = {name for name in chain if system.is_physical(name) and not system.is_partition(name)}
+    plan.place = "usb" if all(system.is_linux_usb(disk) for disk in root_disks) else "internal"
+    exceptions = allowed_devices(system, allowed, plan)
+    disks = [n for n in system.names() if system.is_physical(n) and not system.is_partition(n)]
+    for disk in disks:
+        decide_disk(system, plan, disk, chain, root_disks, exceptions)
+    decide_stacked(system, plan, chain, exceptions)
+    plan.under_root = [name for name in plan.lock if name in chain]
+    if plan.place == "internal":
+        plan.exposed = [name for name, needs_name in chain.items() if needs_name and name != plan.root]
+    for name in plan.exposed:
+        plan.warnings.append(f"{system.label(name)} stays writable, because this Linux is mounted from it. "
+                             "A mistake there can still damage the disk")
+    return plan
+
+
+def decide_disk(system, plan, disk, chain, root_disks, exceptions):
+    everything = [*system.partitions(disk), disk]
+    if system.is_optical(disk):
+        return
+    if disk in root_disks and system.is_linux_usb(disk):
+        plan.keep.update(dict.fromkeys(everything, "USB disk of this Linux"))
+        return
+    # Some SATA ports also call their disk removable, so the flag only counts on USB.
+    if system.is_linux_usb(disk) and system.attribute(disk, "removable") == "1":
+        plan.keep.update(dict.fromkeys(everything, "removable USB drive"))
+        return
+    for name in everything:
+        if name in exceptions:
+            plan.keep[name] = NAMED
+        elif chain.get(name):
+            plan.keep[name] = MOUNTED
+        else:
+            plan.lock.append(name)
+
+
+def decide_stacked(system, plan, chain, exceptions):
+    """Maps and loops on top of a locked disk would still let writes through."""
+    decided = {}
+
+    def on_locked(name):
+        if name in plan.lock:
+            return True
+        if system.is_partition(name) or system.is_physical(name):
+            return False
+        if name not in decided:
+            decided[name] = False   # a loop in the stack cannot happen, and must not hang this
+            try:
+                decided[name] = any([on_locked(device) for device in lower(system, name)[0]])
+            except Unknown:         # an unused loop device, or a file in memory
+                pass
+        return decided[name]
+
+    stacked = [n for n in system.names() if not system.is_partition(n) and not system.is_physical(n)]
+    for name in stacked:
+        if on_locked(name):
+            if name in exceptions:
+                plan.keep[name] = NAMED
+            elif chain.get(name):
+                plan.keep[name] = MOUNTED
+    plan.lock.extend(n for n in stacked if decided.get(n) and n not in plan.keep)
+
+
+def apply(system, plan):
+    """Locks what the plan says. Returns the problems, one sentence each."""
+    problems = []
+    changed = []
+    root_was_writable = plan.root and not system.is_read_only(plan.root)
+    for name, place, _, can_write in system.mounts():
+        if name in plan.lock and can_write and not system.remount_read_only(place):
+            problems.append(f"{place} was already mounted for writing from {system.label(name)}, and it is in use. "
+                            "Its files can still change: close what uses it and unmount it")
+    for name in plan.lock:
+        if system.is_read_only(name):
+            continue
+        try:
+            system.set_read_only(name)
+            changed.append(name)
+        except OSError as e:
+            problems.append(f"{system.label(name)} could not be locked: {e.strerror}")
+            continue
+        if not system.is_read_only(name):
+            problems.append(f"{system.label(name)} is still writable: the kernel ignored the order")
+    # udev can see the other disks before the name of this one exists. Then it was locked with them.
+    for name, reason in plan.keep.items():
+        if reason == NAMED and system.is_read_only(name):
+            try:
+                system.set_read_only(name, False)
+            except OSError as e:
+                problems.append(f"{system.label(name)} could not be opened again: {e.strerror}")
+    # It should never happen. If it does, this Linux comes first.
+    if root_was_writable and system.is_read_only(plan.root):
+        for name in changed:
+            if name in plan.under_root:
+                with contextlib.suppress(OSError):
+                    system.set_read_only(name, False)
+        problems.append("locking the disk under this Linux made the system itself read-only, so that disk is open again")
+    return problems
+
+
+def writable_disks(path):
+    lines = (line.strip() for line in read(path).splitlines())
+    return [line for line in lines if line and not line.startswith("#")]
+
+
+def fstab_problems(system, plan):
+    """Lines of /etc/fstab that ask to write to a locked disk. Such a mount fails, and without
+    "nofail" that stops the whole start-up."""
+    found = []
+    folders = {"UUID": "by-uuid", "LABEL": "by-label", "PARTUUID": "by-partuuid", "PARTLABEL": "by-partlabel", "ID": "by-id"}
+    for line in read(system.file("/etc/fstab")).splitlines():
+        fields = line.split()
+        if len(fields) < 4 or fields[0].startswith("#"):
+            continue
+        source, place, _, options = fields[:4]
+        kind, equals, value = source.partition("=")
+        path = f"/dev/disk/{folders[kind]}/{value.strip(chr(34))}" if equals and kind in folders else source
+        options = options.split(",")
+        name = system.by_path(unescape(path)) if path.startswith("/dev/") else None
+        if name in plan.lock and "noauto" not in options and "ro" not in options:
+            found.append(f"{unescape(place)} ({source})")
+    return found
+
+
+def report(system, plan):
+    for name in plan.lock:
+        done = "is read-only" if system.is_read_only(name) else "will be read-only"
+        print(f"  {system.label(name):<28} {done}")
+    for name, reason in plan.keep.items():
+        print(f"  {system.label(name):<28} stays writable: {reason}")
+    if plan.known and not plan.lock:
+        print("  There is no other disk to protect.")
+
+
+def write_word(name, word):
+    os.makedirs(RUN, exist_ok=True)
+    with open(f"{RUN}/.{name}", "w") as f:
+        os.chmod(f.fileno(), 0o644)
+        f.write(word + "\n")
+    os.replace(f"{RUN}/.{name}", f"{RUN}/{name}")
+
+
+def run_apply(system, allowed):
+    os.makedirs(RUN, exist_ok=True)
+    with open(f"{RUN}/disk-guard.lock", "w") as lock:   # udev can call it for several disks at once
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        plan = decide(system, allowed)
+        problems = apply(system, plan)
+        write_word("disk-guard", "unknown" if not plan.known else "partial" if problems or plan.exposed else "locked")
+        if plan.place:
+            write_word("root-disk", plan.place)
+    print(f"ps4-disk-guard: {len(plan.lock)} devices to keep read-only, {len(problems)} problems")
+    for message in [*plan.warnings, *problems]:
+        print(f"ps4-disk-guard: {message}", file=sys.stderr)
+    return 0 if plan.known and not problems else 1
+
+
+def main(arguments):
+    if arguments not in (["plan"], ["apply"], ["check-fstab"]):
+        print("Usage: ps4-disk-guard plan | apply | check-fstab", file=sys.stderr)
+        return 2
+    system, allowed = System(), writable_disks(EXCEPTIONS)
+    if arguments == ["apply"]:
+        return run_apply(system, allowed)
+    plan = decide(system, allowed)
+    if arguments == ["check-fstab"]:
+        found = fstab_problems(system, plan)
+        for place in found:
+            print(f"{place} in /etc/fstab writes to a disk that would be locked")
+        return 1 if found else 0
+    report(system, plan)
+    for message in plan.warnings:
+        print(f"  Careful: {message}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

@@ -1,0 +1,18 @@
+# Before any other file system is mounted, any person can log in and any agent can start.
+# New disks are locked by udev: /etc/udev/rules.d/61-ps4-disk-guard.rules
+[Unit]
+Description=PS4: make the disks that do not hold this Linux read-only
+DefaultDependencies=no
+After=systemd-udevd.service systemd-udev-trigger.service
+Before=local-fs-pre.target sysinit.target
+Conflicts=shutdown.target
+Before=shutdown.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+TimeoutStartSec=60
+ExecStart=/usr/local/sbin/ps4-disk-guard apply
+
+[Install]
+WantedBy=sysinit.target

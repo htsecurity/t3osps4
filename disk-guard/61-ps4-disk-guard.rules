@@ -1,0 +1,9 @@
+# A disk that appears later is locked before udev tells anybody about it. The program looks at all
+# the disks each time, so a partition that is already locked does not need to run it again, unless
+# it can be one of the exceptions: their names exist only from this moment on.
+ACTION!="add|change", GOTO="ps4_disk_guard_end"
+SUBSYSTEM!="block", GOTO="ps4_disk_guard_end"
+KERNEL=="loop*|ram*|zram*|sr*", GOTO="ps4_disk_guard_end"
+ENV{DEVTYPE}=="partition", ATTR{ro}=="1", TEST!="/etc/ps4-server/writable-disks", GOTO="ps4_disk_guard_end"
+RUN+="/usr/local/sbin/ps4-disk-guard apply"
+LABEL="ps4_disk_guard_end"
