@@ -56,9 +56,17 @@ class KernelTest(unittest.TestCase):
         self.addCleanup(run, "umount", str(folder))
         return folder
 
+    def write_first_sector(self, device):
+        """The first sector of these disks has nothing in it. The kernel may refuse at the opening or at the writing."""
+        fd = os.open(device, os.O_WRONLY | os.O_SYNC)
+        try:
+            os.write(fd, bytes(SECTOR))
+        finally:
+            os.close(fd)
+
     def assert_refused(self, device):
         with self.assertRaises(OSError) as caught:
-            os.close(os.open(device, os.O_WRONLY))
+            self.write_first_sector(device)
         self.assertIn(caught.exception.errno, (errno.EACCES, errno.EPERM, errno.EROFS))
 
     def test_an_open_map_keeps_writing_over_a_locked_disk(self):
@@ -73,7 +81,7 @@ class KernelTest(unittest.TestCase):
         self.assertNotIn(" ro,", next(line for line in open("/proc/mounts") if str(self.mounted) in line))
         self.system.set_read_only(self.name, False)
         self.assertFalse(self.system.is_read_only(self.name))
-        os.close(os.open(self.disk, os.O_WRONLY))
+        self.write_first_sector(self.disk)
 
     def test_the_way_down_from_a_mount_to_its_disk(self):
         name = next(m[0] for m in self.system.mounts() if m[1] == str(self.mounted))
@@ -111,7 +119,7 @@ class KernelTest(unittest.TestCase):
         self.assertEqual(self.system.disk_of(f"{name}p2"), name)
         self.system.set_read_only(f"{name}p1")
         self.assert_refused(f"{disk}p1")
-        os.close(os.open(f"{disk}p2", os.O_WRONLY))   # its neighbour stays writable
+        self.write_first_sector(f"{disk}p2")   # its neighbour stays writable
         self.system.set_read_only(name)
         self.assertTrue(self.system.is_read_only(f"{name}p2"))
 

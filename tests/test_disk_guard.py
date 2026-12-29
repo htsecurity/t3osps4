@@ -344,7 +344,7 @@ class DiskGuardTest(unittest.TestCase):
         self.assertRegex(text, r"/dev/sdb2 +stays writable: USB disk of this Linux")
 
     def test_wrong_words(self):
-        for words in ([], ["unlock"], ["plan", "apply"]):
+        for words in ([], ["unlock"], ["apply", "file"], ["plan", "file", "file"]):
             self.assertEqual(self.run_main(*words)[0], 2)
 
     def test_fstab_that_needs_a_locked_disk(self):
@@ -359,6 +359,8 @@ class DiskGuardTest(unittest.TestCase):
         self.assertEqual(text.splitlines(), [f"{place} in /etc/fstab writes to a disk that would be locked"
                                              for place in ("/srv/films (UUID=11-22)", 'none (LABEL="swap")')])
         self.assertEqual(self.run_main("check-fstab", exceptions=["/dev/sdc"])[:2], (0, ""))
+        other = write(self.system.folder / "other", "/dev/sdc\n")
+        self.assertEqual(self.run_main("check-fstab", str(other))[:2], (0, ""))
 
     # Numbers and files
 

@@ -9,6 +9,7 @@ The flag lives in memory: nothing is written to the disks, and it is gone when L
   ps4-disk-guard plan          say what would be locked and why; changes nothing
   ps4-disk-guard apply         lock it (at every start, and when udev sees a new disk)
   ps4-disk-guard check-fstab   fail if /etc/fstab needs to write to a disk that would be locked
+"plan" and "check-fstab" take another list of exceptions as FILE: install.sh asks before it writes one.
 
 How it decides:
   1. It follows the running root down to the disks that hold it: partitions, device-mapper
@@ -19,7 +20,7 @@ How it decides:
   3. A USB disk that holds the root is left alone: all of it belongs to this Linux.
   4. The console's own disk, when it holds the root, is locked around it. What the root is mounted from
      stays writable. What it only reaches through device-mapper can be locked, because a map
-     that is already open keeps writing and the kernel refuses only whoever opens the disk by name.
+     that is already open keeps writing: the kernel only refuses what is written to the disk by its name.
   5. If it cannot tell which disk holds the root, it locks nothing and says so.
 """
 import contextlib
@@ -434,14 +435,15 @@ def run_apply(system, allowed):
 
 
 def main(arguments):
-    if arguments not in (["plan"], ["apply"], ["check-fstab"]):
-        print("Usage: ps4-disk-guard plan | apply | check-fstab", file=sys.stderr)
+    order, *files = arguments or [None]
+    if order not in ("plan", "apply", "check-fstab") or len(files) > (order != "apply"):
+        print("Usage: ps4-disk-guard plan [FILE] | apply | check-fstab [FILE]", file=sys.stderr)
         return 2
-    system, allowed = System(), writable_disks(EXCEPTIONS)
-    if arguments == ["apply"]:
+    system, allowed = System(), writable_disks(files[0] if files else EXCEPTIONS)
+    if order == "apply":
         return run_apply(system, allowed)
     plan = decide(system, allowed)
-    if arguments == ["check-fstab"]:
+    if order == "check-fstab":
         found = fstab_problems(system, plan)
         for place in found:
             print(f"{place} in /etc/fstab writes to a disk that would be locked")
