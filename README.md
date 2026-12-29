@@ -25,7 +25,7 @@ This turns a PS4 that already runs Linux into a small home server for coding age
 |---|---|
 | `guard` | Makes every disk that does not hold this Linux read-only, so that a wrong `dd` or `mkfs` fails. It stops accidents, not root |
 | `panel` | A web page for the phone: light off or in four colours, fan, disk space, memory, temperature, restart the services, turn off, back to PlayStation. Also a menu with a QR code on the TV, and a shared folder. English and Spanish |
-| `agents` | From t3os: a private screen for each agent session, and tools to use it. Also Google Chrome, Claude Code and Codex, which update themselves each hour |
+| `agents` | From t3os: a private screen for each agent session, and tools to use it. Also Google Chrome, Claude Code and Codex; the last two update themselves each hour |
 | `tuning` | Memory and priority settings, with [what they did on my console](tuning/README.md). They may gain nothing on yours |
 
 Each part can be installed and removed on its own, except that `agents` always brings `guard`.
