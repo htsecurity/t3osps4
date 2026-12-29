@@ -249,7 +249,10 @@ function prepare(box) {
   box.addEventListener("pointerleave", (event) => { if (event.pointerType === "mouse") mark(chart, null); });
   box.addEventListener("pointercancel", () => mark(chart, null)); // the finger was moving the page
   document.addEventListener("pointerdown", (event) => { if (!event.composedPath().includes(box)) mark(chart, null); });
-  box.addEventListener("focus", () => { if (chart.marked === null && data?.history.length) mark(chart, data.at); });
+  // Only for the keyboard: the browser also gives the focus back when somebody returns from another app.
+  box.addEventListener("focus", () => {
+    if (box.matches(":focus-visible") && chart.marked === null && data?.history.length) mark(chart, data.at);
+  });
   box.addEventListener("blur", () => mark(chart, null));
   box.addEventListener("keydown", (event) => moveMark(event, chart));
 }

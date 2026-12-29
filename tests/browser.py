@@ -86,3 +86,12 @@ class Phone:
 
     def mouse(self, x, y):
         self.ask("Input.dispatchMouseEvent", type="mouseMoved", x=x, y=y)
+
+    def key(self, name, code):
+        for kind in ("rawKeyDown", "keyUp"):
+            self.ask("Input.dispatchKeyEvent", type=kind, key=name, windowsVirtualKeyCode=code)
+
+    def window(self, state):
+        """"minimized" takes the focus from the page, as going to another app does. "normal" gives it back."""
+        number = self.ask("Browser.getWindowForTarget")["windowId"]
+        self.ask("Browser.setWindowBounds", windowId=number, bounds={"windowState": state})

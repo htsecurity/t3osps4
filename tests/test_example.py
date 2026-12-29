@@ -15,6 +15,29 @@ from tests.helpers import REPO, missing
 
 START_WITHIN = 180   # seconds: it builds the panel first
 PORT = 8098
+CHART = "document.querySelector('[data-chart=cpu]')"
+# Five full minutes in the shape that the panel sends, at the moment that the test says in window.at.
+FULL_CHARTS = """{
+    const real = window.fetch;
+    window.at = 1000;
+    window.fetch = async (...question) => {
+        const stats = await (await real(...question)).json();
+        const history = Array.from({ length: 151 }, (_, index) => {
+            const t = window.at - 301 + 2 * index;
+            return { t, cpu: t % 100, gpu: 20, temperature: 50, memory: 40, down: 0, up: 0, read: 0, write: 0 };
+        });
+        return Response.json({ ...stats, at: window.at, span: 300, interval: 2, history });
+    };
+}"""
+
+
+def middle(phone, element):
+    return phone.value(f"(({{ x, y, width, height }}) => [x + width / 2, y + height / 2])({element}.getBoundingClientRect())")
+
+
+def marked_on(phone):
+    """The number of the point with the mark, from the oldest one, or None."""
+    return phone.value(f"{CHART}.querySelector('.tip').hidden ? null : Number({CHART}.getAttribute('aria-valuenow'))")
 
 
 @unittest.skipIf(missing("go"), "needs go")
@@ -61,6 +84,12 @@ class ExampleTest(unittest.TestCase):
         self.wait_for(lambda: phone.value("document.body?.dataset.view === 'live'"), 20)
         return phone
 
+    def open_with_full_charts(self):
+        phone = self.open_on_a_phone(self.enter())
+        phone.value(FULL_CHARTS)
+        self.wait_for(lambda: phone.value(f"{CHART}.getAttribute('aria-valuemax')") == "149", 10)
+        return phone
+
     def test_the_numbers_of_the_console_reach_the_page(self):
         session = self.enter()
         self.assertEqual(self.ask("GET", "/api/stats")[0], 401)
@@ -80,12 +109,10 @@ class ExampleTest(unittest.TestCase):
     @unittest.skipUnless(find_browser(), "needs Chrome")
     def test_a_tap_leaves_the_mark_where_the_finger_was(self):
         phone = self.open_on_a_phone(self.enter())
-        chart = "document.querySelector('[data-chart=cpu]')"
-        newest = lambda: int(phone.value(f"{chart}.getAttribute('aria-valuemax')") or 0)
-        marked = lambda: phone.value(f"{chart}.querySelector('.tip').hidden ? null : Number({chart}.getAttribute('aria-valuenow'))")
+        newest = lambda: int(phone.value(f"{CHART}.getAttribute('aria-valuemax')") or 0)
+        marked = lambda: marked_on(phone)
         self.wait_for(lambda: newest() >= 3, 30)
-        middle = lambda element: phone.value(f"(({{ x, y, width, height }}) => [x + width / 2, y + height / 2])({element}.getBoundingClientRect())")
-        inside, outside = middle(chart), middle("document.querySelector('h1')")
+        inside, outside = middle(phone, CHART), middle(phone, "document.querySelector('h1')")
 
         # The charts have just begun, and all their points are near the right edge: the middle is nearest to the oldest one.
         phone.finger(inside)
@@ -103,6 +130,22 @@ class ExampleTest(unittest.TestCase):
         phone.finger(inside, *((inside[0], inside[1] - step) for step in range(20, 200, 20)))
         self.assertGreater(phone.value("scrollY"), 0)
         self.assertIsNone(marked(), "the finger was moving the page")
+
+    @unittest.skipUnless(find_browser(), "needs Chrome")
+    def test_coming_back_from_another_app_puts_no_mark(self):
+        phone = self.open_with_full_charts()
+        phone.finger(middle(phone, CHART))
+        self.assertEqual(marked_on(phone), 74)
+        phone.window("minimized")
+        self.wait_for(lambda: not phone.value("document.hasFocus()"), 10)
+        phone.window("normal")
+        self.wait_for(lambda: phone.value("document.hasFocus()"), 10)
+        self.assertTrue(phone.value(f"document.activeElement === {CHART}"), "the browser gives the focus back to the chart")
+        self.assertIsNone(marked_on(phone))
+
+        phone.value("document.querySelector('.way-home').focus()")
+        phone.key("Tab", 9)
+        self.assertEqual(marked_on(phone), 149, "the keyboard starts at the newest measure")
 
     @unittest.skipUnless(find_browser(), "needs Chrome")
     def test_a_name_is_never_under_its_number(self):
