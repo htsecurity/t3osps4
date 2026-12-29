@@ -18,5 +18,13 @@ fi
 # say ENGLISH SPANISH
 say() { if [ "$PS4_LANGUAGE" = es ]; then printf '%s\n' "$2"; else printf '%s\n' "$1"; fi; }
 
+# What the disk guard did: locked, partial or unknown. "silent" is a guard that is installed and left
+# no word: it did not finish, so every disk may be writable. "missing" is no guard at all.
+guard_word() {
+  if [ -s "$ROOT/run/ps4-server/disk-guard" ]; then cat "$ROOT/run/ps4-server/disk-guard"
+  elif [ -e "$ROOT/usr/local/sbin/ps4-disk-guard" ]; then echo silent
+  else echo missing; fi
+}
+
 # The address for the home network. Containers have addresses of their own.
 home_address() { ip -4 -o addr show scope global 2>/dev/null | awk '$2 !~ /^(docker|br-|veth|podman|virbr|tailscale)/ {sub("/.*", "", $4); print $4; exit}'; }

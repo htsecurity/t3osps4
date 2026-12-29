@@ -15,9 +15,11 @@ fi
 df -h / | awk 'NR == 2 {print $4, $2}' | { read -r free total; say "  Disk: $free free of $total" "  Disco: $free libres de $total"; }
 free -h | awk 'NR == 2 {print $7, $2}' | { read -r free total; say "  RAM: $free available of $total" "  RAM: $free disponibles de $total"; }
 /usr/local/sbin/ps4-light-fan 2>/dev/null | sed 's/^/  /'
-case "$(cat /run/ps4-server/disk-guard 2>/dev/null)" in
-  locked) say "  Other disks: read-only" "  Otros discos: en solo lectura" ;;
-  '') say "  Other disks: not protected. The disk guard is not installed" "  Otros discos: sin proteger. Falta instalar el candado de discos" ;;
+case "$(guard_word)" in
+  locked) say "  Other disks: read-only, except removable USB sticks" "  Otros discos: en solo lectura, salvo las memorias USB extraíbles" ;;
+  silent) say "  Other disks: PERHAPS NOT PROTECTED. The disk guard is installed, but it did not run: journalctl -u ps4-disk-guard" \
+    "  Otros discos: QUIZÁ SIN PROTEGER. El candado de discos está instalado, pero no ha funcionado: journalctl -u ps4-disk-guard" ;;
+  missing) say "  Other disks: not protected. The disk guard is not installed" "  Otros discos: sin proteger. Falta instalar el candado de discos" ;;
   *) say "  Other disks: NOT ALL PROTECTED. Reason: sudo ps4-disk-guard plan" "  Otros discos: NO TODOS PROTEGIDOS. Motivo: sudo ps4-disk-guard plan" ;;
 esac
 say "  Turn off: sudo poweroff" "  Apagar: sudo poweroff"

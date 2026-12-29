@@ -1,6 +1,9 @@
 """ps4-disk-guard: which disks it locks, on invented consoles."""
 import contextlib
 import io
+import os
+import subprocess
+import sys
 import tempfile
 import unittest
 from unittest import mock
@@ -229,6 +232,21 @@ class DiskGuardTest(unittest.TestCase):
         self.system.mount("/", "loop0")
         self.assert_nothing_locked("the file of loop0")
 
+    def test_a_user_who_cannot_look_is_told_to_use_sudo(self):
+        self.system.disk("sda", CONSOLE)
+        self.system.loop("loop0", "sda27")
+        self.system.mount("/", "loop0")
+        write(self.system.folder / "dev/loop0", "")
+        ask = guard.System.loop_file_device.__get__(self.system)   # the real one: the invented computer has its own
+        with (mock.patch.object(self.system, "loop_file_device", ask),
+              mock.patch.object(guard.os, "open", side_effect=PermissionError(13, "Permission denied")), mock.patch.object(guard.os, "geteuid") as who):
+            who.return_value = 1000
+            text = self.run_main("plan")[1]
+            self.assertIn("Repeat the order with sudo", text)
+            self.assertNotIn("NOTHING IS LOCKED", text)
+            who.return_value = 0   # for root there is no other way to know
+            self.assertIn("NOTHING IS LOCKED: cannot ask loop0 for its file: Permission denied", self.run_main("plan")[1])
+
     def test_a_map_with_nothing_under_it(self):
         self.system.disk("sda", CONSOLE)
         self.system.mapped("dm-0", "strange")
@@ -254,6 +272,35 @@ class DiskGuardTest(unittest.TestCase):
         self.usb_console()
         self.system.disk("sdc", (1, 2), bus=USB)
         self.assertEqual(self.decide("/dev/sdc2"), INTERNAL | {"sdc1"})
+        self.assertIn("the disk as a whole stays writable too", self.plan.warnings[0])
+
+    def test_the_disk_of_a_playstation_cannot_be_an_exception(self):
+        self.usb_console()
+        self.system.disk("sdc", CONSOLE, bus=USB)   # another one, in a USB case
+        others = {"sdc", *(f"sdc{n}" for n in CONSOLE)}
+        for name in ("/dev/sda", "/dev/sda5", "/dev/sda27", "/dev/sdc"):
+            with self.subTest(name):
+                self.assertEqual(self.decide(name), INTERNAL | others)
+                self.assertEqual(self.plan.refused, [name])
+                self.assertIn("disk of a PlayStation", self.plan.warnings[0])
+
+    def test_naming_the_console_disk_leaves_it_locked_and_says_so(self):
+        self.usb_console()
+        code, text, words = self.run_main("apply", exceptions=["/dev/sda"])
+        self.assertEqual((code, words["disk-guard"], self.system.locked()), (0, "locked", INTERNAL))
+        self.assertIn("/dev/sda is in writable-disks, but it is the disk of a PlayStation", text)
+        self.assertIn("Careful", self.run_main("plan", exceptions=["/dev/sda"])[1])
+        code, text, _ = self.run_main("check-list", exceptions=["/dev/sda5"])
+        self.assertEqual((code, text), (1, "/dev/sda5 is the disk of a PlayStation\n"))
+        self.system.disk("sdc", (1,), bus=USB)
+        self.assertEqual(self.run_main("check-list", exceptions=["/dev/sdc"])[:2], (0, ""))
+
+    def test_a_map_that_writes_through_to_the_console_disk_is_never_all_well(self):
+        self.usb_console()
+        self.system.mapped("dm-0", "ps4hdd", "sda27")
+        code, text, words = self.run_main("apply", exceptions=["/dev/mapper/ps4hdd"])
+        self.assertEqual((code, words["disk-guard"]), (0, "partial"))
+        self.assertIn("/dev/mapper/ps4hdd stays writable, because writable-disks names it", text)
 
     def test_a_map_named_by_the_owner(self):
         self.inside_the_disk()
@@ -336,6 +383,49 @@ class DiskGuardTest(unittest.TestCase):
         self.assertEqual((code, words), (1, {"disk-guard": "unknown"}))
         self.assertIn("NOTHING IS LOCKED", text)
 
+    def test_names_in_another_encoding_do_not_stop_it(self):
+        self.usb_console()
+        self.system.mount("/games", "sda27")
+        info = self.system.folder / "proc/self/mountinfo"
+        # Any user can make one of these with FUSE: Latin-1, and line breaks of other systems.
+        odd = b"40 35 0:50 / /home/x/a\xf1o\rb\xe2\x80\xa8c rw - fuse.x x rw\n"
+        strange = info.read_bytes().replace(b"/games", b"/games\xf1")
+        info.write_bytes(odd + strange)
+        write(self.system.folder / "etc/fstab", "")
+        (self.system.folder / "etc/fstab").write_bytes(b"# a\xf1o\n/dev/sda5 /a\xf1o ext4 defaults 0 0\n")
+        self.assertEqual([m[1] for m in self.system.mounts()][0].encode("utf-8", "surrogateescape"), b"/home/x/a\xf1o\rb\xe2\x80\xa8c")
+        self.system.busy = {os.fsdecode(b"/games\xf1")}
+        code, _, words = self.run_main("apply")
+        self.assertEqual((code, words["disk-guard"], self.system.locked()), (1, "partial", INTERNAL))
+        self.assertEqual(self.run_main("check-fstab")[0], 1)
+
+    def test_strange_names_can_be_printed(self):
+        text = "import importlib.machinery, importlib.util, sys\nl = importlib.machinery.SourceFileLoader('g', sys.argv[1])\n" \
+               "g = importlib.util.module_from_spec(importlib.util.spec_from_loader('g', l))\nsys.dont_write_bytecode = True\nl.exec_module(g)\n" \
+               "def fail(*a): raise ValueError('a\\udcf1o')\ng.decide = fail\nsys.exit(g.main(['check-fstab']))"
+        done = subprocess.run([sys.executable, "-I", "-c", text, REPO / "disk-guard/ps4-disk-guard"], capture_output=True)
+        self.assertEqual(done.returncode, 3, done.stderr)
+        self.assertIn(b"ValueError: a\\udcf1o", done.stderr)
+
+    def test_if_it_breaks_it_says_so_and_never_that_all_is_well(self):
+        self.usb_console()
+        self.run_main("apply")
+        with mock.patch.object(guard, "decide", side_effect=ValueError("something new")):
+            code, text, words = self.run_main("apply")
+            self.assertEqual((code, words["disk-guard"]), (1, "unknown"))
+            self.assertIn("it stopped half way, and some disks may be writable: ValueError: something new", text)
+            for order in ("check-fstab", "check-list", "plan"):
+                self.assertEqual(self.run_main(order)[0], 3)
+
+    def test_the_word_is_unknown_until_it_finishes(self):
+        self.usb_console()
+        self.run_main("apply")
+        seen = []
+        real = guard.decide
+        with mock.patch.object(guard, "decide", side_effect=lambda *a: (seen.append(read_words(self.system.folder / "run")["disk-guard"]), real(*a))[1]):
+            words = self.run_main("apply")[2]
+        self.assertEqual((seen, words["disk-guard"]), (["unknown"], "locked"))
+
     def test_plan_changes_nothing(self):
         self.usb_console()
         code, text, words = self.run_main("plan")
@@ -353,7 +443,7 @@ class DiskGuardTest(unittest.TestCase):
         self.system.paths |= {"/dev/disk/by-uuid/11-22": "sdc1", "/dev/disk/by-label/swap": "sdc2", "/dev/disk/by-uuid/33": "sdb1"}
         write(self.system.folder / "etc/fstab", "\n".join((
             "# a comment", "UUID=11-22 /srv/films ext4 defaults 0 2", 'LABEL="swap" none swap sw 0 0', "UUID=33 /boot vfat defaults 0 1",
-            "/dev/sda27 /old ext4 noauto 0 0", "/dev/sda5 /look ext4 ro,nofail 0 0", "tmpfs /tmp tmpfs defaults 0 0", "short line")))
+            "/dev/sda27 /old ext4 noauto 0 0", "/dev/sda6 /srv/other ext4 defaults,nofail 0 2", "/dev/sda5 /look ext4 ro,nofail 0 0", "tmpfs /tmp tmpfs defaults 0 0", "short line")))
         code, text, _ = self.run_main("check-fstab")
         self.assertEqual(code, 1)
         self.assertEqual(text.splitlines(), [f"{place} in /etc/fstab writes to a disk that would be locked"

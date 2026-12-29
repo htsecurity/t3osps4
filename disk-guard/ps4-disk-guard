@@ -9,14 +9,17 @@ The flag lives in memory: nothing is written to the disks, and it is gone when L
   ps4-disk-guard plan          say what would be locked and why; changes nothing
   ps4-disk-guard apply         lock it (at every start, and when udev sees a new disk)
   ps4-disk-guard check-fstab   fail if /etc/fstab needs to write to a disk that would be locked
-"plan" and "check-fstab" take another list of exceptions as FILE: install.sh asks before it writes one.
+  ps4-disk-guard check-list    fail if the list of exceptions names the console's own disk
+All but "apply" take another list of exceptions as FILE: install.sh asks before it writes one.
+The two checks end with 1 if they find something, and with 3 if they could not look.
 
 How it decides:
   1. It follows the running root down to the disks that hold it: partitions, device-mapper
      (encryption, LVM, block maps) and loop files, one inside the other.
   2. Every other fixed disk is locked, with its partitions and whatever is stacked on them.
      USB sticks that say that they are removable stay writable, and so do the disks named in
-     /etc/ps4-server/writable-disks, one /dev/disk/by-id/... in each line.
+     /etc/ps4-server/writable-disks, one /dev/disk/by-id/... in each line. The disk of a PlayStation
+     and its partitions are locked even if they are named there.
   3. A USB disk that holds the root is left alone: all of it belongs to this Linux.
   4. The console's own disk, when it holds the root, is locked around it. What the root is mounted from
      stays writable. What it only reaches through device-mapper can be locked, because a map
@@ -43,13 +46,22 @@ OPTICAL = 5               # SCSI device type of a disc drive
 USER_PARTITION = 27       # the PlayStation keeps games and saves here; no other disk has so many
 
 
+FOUND, NOT_LOOKED = 1, 3   # how the checks end
+
+
 class Unknown(Exception):
     """Something about the disks could not be read. The message says what."""
 
 
+class NeedsRoot(Unknown):
+    """It can be read, but not by this user."""
+
+
 def read(path, default=""):
+    """Any bytes are good. A mount point can have a name in another encoding, and any user can make
+    one: this program must not stop there. The same for a line break of another system in a name."""
     try:
-        with open(path) as f:
+        with open(path, encoding="utf-8", errors="surrogateescape", newline="\n") as f:
             return f.read().strip()
     except OSError:
         return default
@@ -151,7 +163,8 @@ class System:
             finally:
                 os.close(fd)
         except OSError as e:
-            raise Unknown(f"cannot ask {name} for its file: {e.strerror}") from None
+            kind = NeedsRoot if isinstance(e, PermissionError) and os.geteuid() != 0 else Unknown
+            raise kind(f"cannot ask {name} for its file: {e.strerror}") from None
         file_system, _, itself = struct.unpack_from("=QQQ", info)
         return device_number(itself or file_system)   # itself: the "file" is a block device
 
@@ -168,7 +181,7 @@ class System:
     def mounts(self):
         """(device or None, place, source, can write) of every mount, in order."""
         found = []
-        for line in read(self.file("/proc/self/mountinfo")).splitlines():
+        for line in read(self.file("/proc/self/mountinfo")).split("\n"):
             fields, _, rest = line.partition(" - ")
             fields, rest = fields.split(" "), rest.split(" ")
             if len(fields) >= 6 and len(rest) >= 3:
@@ -200,9 +213,11 @@ class Plan:
         self.lock = []       # devices to make read-only
         self.keep = {}       # device -> why it stays writable
         self.warnings = []
+        self.refused = []    # exceptions that name the disk of a PlayStation
         self.root = None     # device of the running root
         self.under_root = []   # devices to lock that the root writes through
         self.exposed = []    # devices of the console's own disk that have to stay writable
+        self.named_maps = []   # exceptions that write through to a disk that is locked
         self.place = None    # "internal" or "usb"
         self.known = True    # False: nothing can be locked safely
 
@@ -258,9 +273,16 @@ def allowed_devices(system, allowed, plan):
         if not name:
             plan.warnings.append(f"{path} is in writable-disks, but it is not connected now")
             continue
+        if system.is_playstation(system.disk_of(name)):
+            plan.refused.append(path)
+            plan.warnings.append(f"{path} is in writable-disks, but it is the disk of a PlayStation, with its games and saves. "
+                                 "It is locked like the others: take it out of the list")
+            continue
         found.add(name)
         if system.is_partition(name):
             found.add(system.disk_of(name))
+            plan.warnings.append(f"{path} is only a part of {system.label(system.disk_of(name))}, and a part cannot be written if its disk is closed. "
+                                 "So the disk as a whole stays writable too, and a mistake there reaches all its parts")
         elif system.is_physical(name):
             found.update(system.partitions(name))
     return found
@@ -273,6 +295,10 @@ def decide(system, allowed=()):
         chain = {}
         for name in system.companions(plan.root):
             follow(system, name, seen=chain)
+    except NeedsRoot as e:
+        plan.known = False
+        plan.warnings.append(f"only root can know what would be locked here ({e}). Repeat the order with sudo")
+        return plan
     except Unknown as e:
         plan.known = False
         plan.warnings.append(f"NOTHING IS LOCKED: {e}")
@@ -290,6 +316,9 @@ def decide(system, allowed=()):
     for name in plan.exposed:
         plan.warnings.append(f"{system.label(name)} stays writable, because this Linux is mounted from it. "
                              "A mistake there can still damage the disk")
+    for name in plan.named_maps:
+        plan.warnings.append(f"{system.label(name)} stays writable, because writable-disks names it, and it writes to a disk that is locked. "
+                             "A mistake there can still damage that disk")
     return plan
 
 
@@ -335,6 +364,7 @@ def decide_stacked(system, plan, chain, exceptions):
         if on_locked(name):
             if name in exceptions:
                 plan.keep[name] = NAMED
+                plan.named_maps.append(name)
             elif chain.get(name):
                 plan.keep[name] = MOUNTED
     plan.lock.extend(n for n in stacked if decided.get(n) and n not in plan.keep)
@@ -383,11 +413,11 @@ def writable_disks(path):
 
 
 def fstab_problems(system, plan):
-    """Lines of /etc/fstab that ask to write to a locked disk. Such a mount fails, and without
-    "nofail" that stops the whole start-up."""
+    """Lines of /etc/fstab that ask to write to a locked disk, and that stop the whole start-up if
+    they fail. With "nofail" or "noauto" they do not."""
     found = []
     folders = {"UUID": "by-uuid", "LABEL": "by-label", "PARTUUID": "by-partuuid", "PARTLABEL": "by-partlabel", "ID": "by-id"}
-    for line in read(system.file("/etc/fstab")).splitlines():
+    for line in read(system.file("/etc/fstab")).split("\n"):
         fields = line.split()
         if len(fields) < 4 or fields[0].startswith("#"):
             continue
@@ -396,7 +426,7 @@ def fstab_problems(system, plan):
         path = f"/dev/disk/{folders[kind]}/{value.strip(chr(34))}" if equals and kind in folders else source
         options = options.split(",")
         name = system.by_path(unescape(path)) if path.startswith("/dev/") else None
-        if name in plan.lock and "noauto" not in options and "ro" not in options:
+        if name in plan.lock and not {"noauto", "nofail", "ro"} & set(options):
             found.append(f"{unescape(place)} ({source})")
     return found
 
@@ -423,9 +453,10 @@ def run_apply(system, allowed):
     os.makedirs(RUN, exist_ok=True)
     with open(f"{RUN}/disk-guard.lock", "w") as lock:   # udev can call it for several disks at once
         fcntl.flock(lock, fcntl.LOCK_EX)
+        write_word("disk-guard", "unknown")   # it stays if this one does not finish
         plan = decide(system, allowed)
         problems = apply(system, plan)
-        write_word("disk-guard", "unknown" if not plan.known else "partial" if problems or plan.exposed else "locked")
+        write_word("disk-guard", "unknown" if not plan.known else "partial" if problems or plan.exposed or plan.named_maps else "locked")
         if plan.place:
             write_word("root-disk", plan.place)
     print(f"ps4-disk-guard: {len(plan.lock)} devices to keep read-only, {len(problems)} problems")
@@ -434,24 +465,39 @@ def run_apply(system, allowed):
     return 0 if plan.known and not problems else 1
 
 
-def main(arguments):
-    order, *files = arguments or [None]
-    if order not in ("plan", "apply", "check-fstab") or len(files) > (order != "apply"):
-        print("Usage: ps4-disk-guard plan [FILE] | apply | check-fstab [FILE]", file=sys.stderr)
-        return 2
-    system, allowed = System(), writable_disks(files[0] if files else EXCEPTIONS)
-    if order == "apply":
-        return run_apply(system, allowed)
+def run_check(order, system, allowed):
     plan = decide(system, allowed)
-    if order == "check-fstab":
-        found = fstab_problems(system, plan)
-        for place in found:
-            print(f"{place} in /etc/fstab writes to a disk that would be locked")
-        return 1 if found else 0
+    found = plan.refused if order == "check-list" else fstab_problems(system, plan)
+    for one in found:
+        print(f"{one} is the disk of a PlayStation" if order == "check-list" else f"{one} in /etc/fstab writes to a disk that would be locked")
+    return FOUND if found else 0
+
+
+def run_plan(system, allowed):
+    plan = decide(system, allowed)
     report(system, plan)
     for message in plan.warnings:
         print(f"  Careful: {message}")
     return 0
+
+
+def main(arguments):
+    for output in (sys.stdout, sys.stderr):
+        with contextlib.suppress(AttributeError):   # a name with strange bytes can be printed too
+            output.reconfigure(errors="backslashreplace")
+    order, *files = arguments or [None]
+    if order not in ("plan", "apply", "check-fstab", "check-list") or len(files) > (order != "apply"):
+        print("Usage: ps4-disk-guard plan [FILE] | apply | check-fstab [FILE] | check-list [FILE]", file=sys.stderr)
+        return 2
+    try:
+        system, allowed = System(), writable_disks(files[0] if files else EXCEPTIONS)
+        if order == "apply":
+            return run_apply(system, allowed)
+        return run_plan(system, allowed) if order == "plan" else run_check(order, system, allowed)
+    except Exception as e:   # whatever it is, it must not look like a guard that did its work
+        print(f"ps4-disk-guard: it stopped half way, and some disks may be writable: {type(e).__name__}: {e}" if order == "apply"
+              else f"ps4-disk-guard: it could not look at the disks: {type(e).__name__}: {e}", file=sys.stderr)
+        return 1 if order == "apply" else NOT_LOOKED
 
 
 if __name__ == "__main__":

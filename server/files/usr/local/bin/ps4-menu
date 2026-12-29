@@ -50,8 +50,8 @@ draw() {
   else
     say "  No network. Connect the cable${WIFI:+, or press W to choose the Wi-Fi}." "  Sin red. Conecta el cable${WIFI:+, o pulsa W para elegir el wifi}."
   fi
-  case "$(cat /run/ps4-server/disk-guard 2>/dev/null)" in
-    partial | unknown) echo; say "  Careful: not every disk of the console is protected. Press I to know more." "  Cuidado: no todos los discos de la consola están protegidos. Pulsa I para saber más." ;;
+  case "$(guard_word)" in
+    partial | unknown | silent) echo; say "  Careful: not every disk of the console is protected. Press I to know more." "  Cuidado: no todos los discos de la consola están protegidos. Pulsa I para saber más." ;;
   esac
   echo
   say "  ${bold}P${off} Back to PlayStation    ${bold}O${off} Turn off    ${WIFI:+${bold}W${off} Wi-Fi    }${bold}T${off} Terminal    ${bold}I${off} Information" \
