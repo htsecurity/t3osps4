@@ -1,0 +1,21 @@
+#!/bin/sh
+# One code for the panel and the shared folder. Made once, on this machine.
+# Twelve characters: whoever records a Samba login can try eight in minutes with a graphics card.
+set -eu
+umask 027
+ROOT=   # the tests put a folder here
+# shellcheck source=server/files/usr/local/lib/ps4-server/common.sh
+. /usr/local/lib/ps4-server/common.sh
+CODE=$ROOT/var/lib/ps4-server/house-code
+ALPHABET=abcdefghjkmnpqrstuvwxyz23456789   # no letters or digits that look alike
+(umask 022; mkdir -p "${CODE%/*}")
+if [ ! -s "$CODE" ]; then
+  LC_ALL=C tr -dc "$ALPHABET" </dev/urandom | head -c 12 | sed 's/..../&-/;s/-..../&-/' >"$CODE.new"
+  echo >>"$CODE.new"
+  chgrp "$(id -gn "$PS4_USER")" "$CODE.new"   # the menu of the TV runs as this user and shows it
+  sync
+  mv "$CODE.new" "$CODE"
+fi
+# At every start, so that a new code replaces the old one here too. A failure must not stop the panel.
+code=$(cat "$CODE")
+printf '%s\n%s\n' "$code" "$code" | smbpasswd -s -a "$PS4_USER" >/dev/null || echo "Samba did not accept the code" >&2

@@ -1,0 +1,20 @@
+# Nothing waits for this one. A failure is only noted ("-"): that way the unit stays active and
+# the fan always goes back to its usual temperature when Linux closes or the services restart.
+# "-" does not cover systemd's own time limits, so "timeout" gives up before them if the chip does not answer.
+[Unit]
+Description=PS4: light and fan
+DefaultDependencies=no
+After=local-fs.target
+Conflicts=shutdown.target
+Before=shutdown.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+TimeoutStartSec=20
+TimeoutStopSec=10
+ExecStart=-/usr/bin/timeout -k 2 12 /usr/local/sbin/ps4-light-fan apply
+ExecStop=-/usr/bin/timeout -k 2 6 /usr/local/sbin/ps4-light-fan restore
+
+[Install]
+WantedBy=sysinit.target

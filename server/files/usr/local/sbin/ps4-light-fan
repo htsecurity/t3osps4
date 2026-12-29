@@ -1,0 +1,107 @@
+#!/bin/sh
+# The console's light and fan. Usage: ps4-light-fan [light COLOUR | fan MODE | apply | restore]
+# The fan has no speed to set: the console's own controller moves it to hold the temperature in temp1_crit.
+# No mode here aims above the factory temperature.
+# The light's files do not say what it shows, so the last choice is kept in SAVED.
+set -u
+umask 022
+ROOT=   # the tests put a folder here
+# shellcheck source=server/files/usr/local/lib/ps4-server/common.sh
+. /usr/local/lib/ps4-server/common.sh
+LEDS=$ROOT/sys/class/leds HWMON=$ROOT/sys/class/hwmon SAVED=$ROOT/var/lib/ps4-server
+FACTORY_DEGREES=75   # what the driver sets at every start
+STEP_SECONDS=0.1     # the kernel may join two writes that arrive together, and the light has to see both
+
+usage() {
+  say "Usage:" "Uso:" >&2
+  echo "  ps4-light-fan light off|blue|white|orange|purple" >&2
+  echo "  ps4-light-fan fan normal|cool|max" >&2
+  echo "  ps4-light-fan apply|restore" >&2
+  exit 2
+}
+fail() { say "$1" "$2" >&2; return 1; }
+
+led_of() {
+  case "$1" in
+    blue | white | orange | purple) echo "$1" ;;
+    off) echo white ;;
+    *) return 1 ;;
+  esac
+}
+degrees_of() {
+  case "$1" in
+    normal) echo "$FACTORY_DEGREES" ;; cool) echo 68 ;; max) echo 60 ;;
+    *) return 1 ;;
+  esac
+}
+
+# hwmonN changes between starts, and the processor's own sensor (k10temp) is there too.
+fan_target() {
+  for name in "$HWMON"/hwmon*/name; do
+    [ "$(cat "$name" 2>/dev/null)" = ps4_fan ] && { echo "${name%/name}/temp1_crit"; return; }
+  done
+  fail "No fan found: this Linux has no driver for it." "No encuentro el ventilador: falta su controlador en este Linux."
+}
+
+write() { { printf '%s\n' "$2" >"$1"; } 2>/dev/null; }
+
+save() {
+  { mkdir -p "$SAVED" && printf '%s\n' "$2" >"$SAVED/$1.new" && mv "$SAVED/$1.new" "$SAVED/$1"; } 2>/dev/null \
+    || fail "Done, but it could not be saved for the next start." "Hecho, pero no se ha podido guardar para el próximo arranque."
+}
+saved() { head -c 32 "$SAVED/$1" 2>/dev/null; }
+
+light_refused() { fail "The console did not accept the change of light." "La consola no ha aceptado el cambio de luz."; }
+set_light() {   # COLOUR
+  led=$LEDS/ps4:$(led_of "$1"):status/brightness
+  [ -e "$led" ] || { fail "No light found: this Linux has no driver for it." "No encuentro la luz: falta su controlador en este Linux."; return; }
+  write "$led" 255 || { light_refused; return; }
+  [ "$1" = off ] || return 0
+  # Off only works from a colour that this driver has just set.
+  sleep "$STEP_SECONDS"
+  write "$led" 0 || light_refused
+}
+
+set_fan() {   # DEGREES
+  target=$(fan_target) || return
+  if write "$target" "${1}000" && [ "$(cat "$target" 2>/dev/null)" = "${1}000" ]; then return; fi
+  fail "The console did not accept the change of fan." "La consola no ha aceptado el cambio del ventilador."
+}
+
+apply() {
+  result=0
+  word=$(saved light)
+  if led_of "$word" >/dev/null; then set_light "$word" || result=1; fi
+  word=$(saved fan)
+  if degrees=$(degrees_of "$word"); then set_fan "$degrees" || result=1; fi
+  return $result
+}
+
+show() {
+  result=0
+  word=$(saved light)
+  led_of "$word" >/dev/null || word=$(say "not chosen" "sin elegir")
+  if [ -e "$LEDS/ps4:white:status/brightness" ]; then say "Light: $word" "Luz: $word"
+  else say "Light: no driver" "Luz: sin controlador"; result=1; fi
+  word=$(saved fan)
+  degrees_of "$word" >/dev/null || word=$(say "not chosen" "sin elegir")
+  if ! target=$(fan_target 2>/dev/null); then say "Fan: no driver" "Ventilador: sin controlador"; result=1
+  elif millis=$(cat "$target" 2>/dev/null) && [ "$millis" -gt 0 ] 2>/dev/null; then
+    say "Fan: $word (it speeds up to stay under $((millis / 1000)) °C)" "Ventilador: $word (se acelera para no pasar de $((millis / 1000)) °C)"
+  else say "Fan: $word (cannot be read)" "Ventilador: $word (no se puede leer)"; result=1; fi
+  return $result
+}
+
+# Without this, a missing sudo would look like the console refusing the change.
+if [ $# != 0 ] && [ -z "$ROOT" ] && [ "$(id -u)" != 0 ]; then
+  fail "This needs sudo: sudo ps4-light-fan $*" "Hace falta sudo: sudo ps4-light-fan $*"; exit 1
+fi
+
+case "$#:${1:-}" in
+  0:) show ;;
+  2:light) led_of "$2" >/dev/null || usage; set_light "$2" && save light "$2" ;;
+  2:fan) degrees=$(degrees_of "$2") || usage; set_fan "$degrees" && save fan "$2" ;;
+  1:apply) apply ;;
+  1:restore) set_fan "$FACTORY_DEGREES" ;;
+  *) usage ;;
+esac

@@ -1,0 +1,44 @@
+#!/bin/bash
+# A code of ten minutes for the panel, to give in a chat instead of the code of the house (which
+# also opens the shared folder and never ends). Each one replaces the one before.
+# The panel reads it from FILE (panel/temporary.go). It is tried on the panel before it is shown.
+set -euo pipefail
+ROOT=   # the tests put a folder here
+# shellcheck source=server/files/usr/local/lib/ps4-server/common.sh
+. /usr/local/lib/ps4-server/common.sh
+FILE=$ROOT/run/ps4-code/code
+MINUTES=10
+LENGTH=12   # as many as the code of the house, for the same reason (ps4-house-code)
+ALPHABET=abcdefghjkmnpqrstuvwxyz23456789   # the one of ps4-house-code: nothing that looks alike
+PANEL=http://localhost
+fail() { say "$1" "$2" >&2; exit 1; }
+
+[ -n "$ROOT" ] || [ "$(id -u)" = 0 ] || exec sudo "$0" "$@"
+umask 077   # one at a time: a second one would change the code while the first tries it
+exec 9>"$ROOT/run/ps4-code.lock"
+flock -w 30 9 || fail "Another code is being made. Repeat the order." "Ya se está creando otro código. Repite la orden."
+umask 022
+code=$(LC_ALL=C tr -dc "$ALPHABET" < <(head -c 4096 /dev/urandom) | cut -c "1-$LENGTH")
+[ ${#code} = $LENGTH ] || fail "The code could not be made. Repeat the order." "No se ha podido crear el código. Repite la orden."
+hash=$(printf %s "$code" | sha256sum | cut -d ' ' -f 1)
+mkdir -p "${FILE%/*}"
+read -r uptime _ <"$ROOT/proc/uptime"   # not the time of day: this console's clock jumps when it gets network
+printf '%s %s\n' "$hash" $((${uptime%.*} + MINUTES * 60)) >"$FILE.new"
+mv "$FILE.new" "$FILE"
+
+answer=$(printf 'code=%s' "$code" | curl -s -m 10 -o /dev/null -w '%{http_code}' --data-binary @- "$PANEL/login") || true
+case $answer in
+  303) ;;
+  429) fail "The panel has received too many wrong codes in a row. Wait a minute and repeat the order." \
+    "El panel ha recibido demasiados códigos malos seguidos. Espera un minuto y repite la orden." ;;
+  *) fail "The panel does not accept the code (answer $answer). Check that it runs: systemctl status ps4-panel" \
+    "El panel no acepta el código (respuesta $answer). Mira si funciona: systemctl status ps4-panel" ;;
+esac
+
+ip=$(home_address)
+[ -n "$ip" ] || fail "The console has no network." "La consola no tiene red."
+shown=${code:0:4}-${code:4:4}-${code:8}
+say "Code:  $shown   (lasts $MINUTES minutes)" "Código:  $shown   (vale $MINUTES minutos)"
+say "Link:  http://$ip/login?code=$shown" "Enlace:  http://$ip/login?code=$shown"
+say "It only opens on a phone or computer in the same network as the console. Each device asks for it once." \
+  "Se abre solo desde un móvil u ordenador conectado a la misma red que la consola. Cada aparato lo pide una vez."

@@ -1,0 +1,12 @@
+[Unit]
+Description=PS4: code of the house
+After=local-fs.target
+Before=smbd.service ps4-panel.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/ps4-house-code
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target

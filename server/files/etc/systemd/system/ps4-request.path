@@ -1,0 +1,8 @@
+[Unit]
+Description=PS4: buttons of the panel
+
+[Path]
+PathExists=/run/ps4-panel/request
+
+[Install]
+WantedBy=multi-user.target

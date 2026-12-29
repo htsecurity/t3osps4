@@ -1,0 +1,102 @@
+#!/bin/bash
+# What the TV shows: the code to open the panel from a phone, and a few one-key options.
+ROOT=
+# shellcheck source=server/files/usr/local/lib/ps4-server/common.sh
+. /usr/local/lib/ps4-server/common.sh
+CODE=/var/lib/ps4-server/house-code
+REFRESH_SECONDS=20
+CONFIRM_SECONDS=10
+IDLE_REFRESHES=15   # about 5 minutes: then an almost black screen, so that nothing burns into the TV
+SYSTEM=$(findmnt -no SOURCE /) SYSTEM_SYS=/sys/class/block/${SYSTEM##*/}
+YES=$(say Y S)
+WIFI=$(command -v nmtui)   # only with NetworkManager
+bold=$'\e[1m' dim=$'\e[2m' off=$'\e[0m'
+
+# The system's font has no half squares, and the QR code is made of them. This one does, and its
+# letters are bigger, for reading from the sofa. A small screen gets the small version.
+tv_font() { setfont Uni2-VGA28x16 2>/dev/null; [ "$(tput lines)" -ge 36 ] || setfont Uni2-VGA14 2>/dev/null; }
+terminal_font() { setfont Uni2-Fixed16 2>/dev/null; }   # more symbols, for claude and codex
+
+# Only what bash itself can do: without the disk no other program starts.
+disk_lost() { [[ $SYSTEM = /dev/sd* && ! -e $SYSTEM_SYS ]]; }
+
+draw() {
+  local ip code where=''
+  if disk_lost; then
+    printf '\e[H\e[2J\n'
+    say "  ${bold}Linux has lost its disk.${off}" "  ${bold}Linux ha perdido su disco.${off}"; echo
+    say "  Hold the console's button until it turns off." "  Mantén pulsado el botón de la consola hasta que se apague."
+    say "  Then check the USB drive and start again." "  Después revisa el disco USB y vuelve a entrar."
+    return
+  fi
+  ip=$(home_address); code=$(cat "$CODE" 2>/dev/null)
+  case "$(cat /run/ps4-server/root-disk 2>/dev/null)" in
+    internal) where=$(say "on the console's own disk" "en el disco de la consola") ;;
+    usb) where=$(say "on a USB drive" "en un disco USB") ;;
+  esac
+  clear
+  echo
+  echo "  ${bold}PS4 LINUX${off}   $where"
+  echo
+  if [ -z "$code" ]; then
+    say "  Preparing the code of the house. If it is still like this in 5 minutes, press T and type  sudo systemctl restart ps4-house-code" \
+      "  Preparando la clave de la casa. Si en 5 minutos sigue así, pulsa T y escribe  sudo systemctl restart ps4-house-code"
+  elif [ -n "$ip" ]; then
+    say "  Scan it with your phone to manage the console from the sofa:" "  Escanea con el móvil para manejarla desde el sofá:"
+    echo
+    printf 'http://%s/login?code=%s' "$ip" "$code" | qrencode -t ANSIUTF8 -m 2 | sed 's/^/  /'
+    echo
+    say "  Or open ${bold}http://$ip${off} and type the code ${bold}$code${off}" "  O abre ${bold}http://$ip${off} y escribe la clave ${bold}$code${off}"
+  else
+    say "  No network. Connect the cable${WIFI:+, or press W to choose the Wi-Fi}." "  Sin red. Conecta el cable${WIFI:+, o pulsa W para elegir el wifi}."
+  fi
+  case "$(cat /run/ps4-server/disk-guard 2>/dev/null)" in
+    partial | unknown) echo; say "  Careful: not every disk of the console is protected. Press I to know more." "  Cuidado: no todos los discos de la consola están protegidos. Pulsa I para saber más." ;;
+  esac
+  echo
+  say "  ${bold}P${off} Back to PlayStation    ${bold}O${off} Turn off    ${WIFI:+${bold}W${off} Wi-Fi    }${bold}T${off} Terminal    ${bold}I${off} Information" \
+    "  ${bold}P${off} Volver a PlayStation    ${bold}O${off} Apagar    ${WIFI:+${bold}W${off} Wifi    }${bold}T${off} Terminal    ${bold}I${off} Información"
+  echo
+}
+
+# A different key from the one that opened the question: a key held down repeats itself, and would answer.
+confirm() {   # ENGLISH SPANISH
+  local again
+  forget_keys; echo; say "$1" "$2"
+  read -rsn1 -t "$CONFIRM_SECONDS" -p "$(say "  Press Y (yes) to confirm, or another key to cancel. " "  Pulsa S (sí) para confirmar, u otra tecla para cancelar. ")" again
+  echo
+  [ "${again^^}" = "$YES" ]
+}
+
+rest() {   # returns when a key is pressed
+  until read -rsn1 -t "$REFRESH_SECONDS"; do
+    clear
+    printf '\e[%d;4H%s%s%s' "$((RANDOM % $(tput lines) + 1))" "$dim" "$(say "PS4 Linux. Press a key." "PS4 Linux. Pulsa una tecla.")" "$off"
+  done
+}
+
+# Keys pressed while a slow program was loading must not answer for the user.
+forget_keys() { while read -rsn1 -t 0.05; do :; done; }
+pause() { echo; forget_keys; read -rsn1 -p "$(say "  Press a key to go back. " "  Pulsa una tecla para volver. ")"; }
+
+trap '' INT TSTP
+idle=0
+tv_font
+while :; do
+  draw
+  if ! read -rsn1 -t "$REFRESH_SECONDS" choice; then
+    idle=$((idle + 1)); [ "$idle" -lt "$IDLE_REFRESHES" ] || { rest; idle=0; }
+    continue
+  fi
+  idle=0
+  if [ "$choice" = $'\e' ]; then read -rsn5 -t 0.05 _; continue; fi   # arrow keys arrive as ESC [ A
+  case "${choice^^}" in
+    P) confirm "  Linux closes and the console starts as a PlayStation." "  Linux se cierra y la consola arranca como PlayStation." && { sudo systemctl reboot; sleep 60; } ;;
+    O) confirm "  The console turns off completely." "  La consola se apaga del todo." && { sudo systemctl poweroff; sleep 60; } ;;
+    W) [ -z "$WIFI" ] || (trap - INT; sudo nmtui) ;;
+    T) terminal_font; clear; echo
+       say "  Terminal. To go back to the previous screen:  exit" "  Terminal. Para volver a la pantalla anterior:  exit"; echo
+       (trap - INT TSTP; cd || exit; PS4_MENU=1 bash -l); tv_font ;;
+    I) clear; echo; /usr/local/bin/ps4-status; pause ;;
+  esac
+done

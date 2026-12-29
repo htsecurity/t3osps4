@@ -1,0 +1,20 @@
+#!/bin/sh
+# Runs what the panel asked for. The panel has no privileges: it can only leave one word here.
+ROOT=   # the tests put a folder here
+FILE=$ROOT/run/ps4-panel/request TAKEN=$ROOT/run/ps4-request
+want=
+# Taken away before it is read: an order that arrives meanwhile is a new file, and is not lost.
+# Whatever it was, it goes: if it stayed, the buttons would stop working. Only root can write in /run.
+rm -rf "$TAKEN"; mv "$FILE" "$TAKEN" 2>/dev/null || rm -rf "$FILE"
+[ -f "$TAKEN" ] && [ ! -L "$TAKEN" ] && want=$(head -c 32 "$TAKEN" 2>/dev/null)
+rm -rf "$TAKEN"
+# The light and the fan depend on another chip. If it does not answer, "playstation" and "poweroff" cannot wait for it.
+light_and_fan() { exec timeout -k 2 10 "$ROOT/usr/local/sbin/ps4-light-fan" "$@"; }
+case "$want" in
+  playstation) exec systemctl reboot ;;     # the console starts again as a PlayStation
+  poweroff) exec systemctl poweroff ;;
+  restart) exec systemctl soft-reboot ;;    # services only: Linux keeps running
+  light-off | light-blue | light-white | light-orange | light-purple) light_and_fan light "${want#*-}" ;;
+  fan-normal | fan-cool | fan-max) light_and_fan fan "${want#*-}" ;;
+  *) echo "unknown request"; exit 1 ;;
+esac

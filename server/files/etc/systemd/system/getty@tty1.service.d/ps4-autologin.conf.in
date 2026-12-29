@@ -1,0 +1,4 @@
+# Only installed with PS4_TV_AUTOLOGIN=yes: whoever is at the TV is then this user.
+[Service]
+ExecStart=
+ExecStart=-/sbin/agetty --autologin @USER@ --noclear %I $TERM

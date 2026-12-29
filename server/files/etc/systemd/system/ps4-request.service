@@ -1,0 +1,9 @@
+# Without the start limit: five colours tried in ten seconds would leave the shutdown button dead too.
+[Unit]
+Description=PS4: do what the panel asks
+StartLimitIntervalSec=0
+
+[Service]
+Type=oneshot
+TimeoutStartSec=2min
+ExecStart=/usr/local/sbin/ps4-request
