@@ -88,6 +88,7 @@ function key(second) {
 function showFigure(id, value, parts) {
   const figure = byId(id);
   figure.toggleAttribute("data-words", value === null);
+  figure.toggleAttribute("data-long", Math.round(value) > 99);
   if (value === null) {
     figure.replaceChildren(make("span", "", data.history.length ? text.notAvailable : text.measuring));
     return;

@@ -17,9 +17,9 @@ def find_browser():
 
 
 class Phone:
-    """A page of 390 x 844 that is touched. `letters` is the text size in the settings of the phone."""
+    """A page of 390 x 844 that is touched."""
 
-    def __init__(self, program, folder, language="en", letters=16):
+    def __init__(self, program, folder, language="en"):
         theirs, self.orders = os.pipe()
         self.answers, back = os.pipe()
 
@@ -36,8 +36,8 @@ class Phone:
         self.session = self.ask("Target.attachToTarget", targetId=target, flatten=True)["sessionId"]
         self.ask("Emulation.setDeviceMetricsOverride", width=390, height=844, deviceScaleFactor=1, mobile=True)
         self.ask("Emulation.setTouchEmulationEnabled", enabled=True)
+        self.ask("Network.enable")   # or the next order is accepted and does nothing
         self.ask("Network.setExtraHTTPHeaders", headers={"Accept-Language": language})
-        self.ask("Page.setFontSizes", fontSizes={"standard": letters})
 
     def close(self):
         self.process.terminate()
@@ -72,6 +72,10 @@ class Phone:
         if "exceptionDetails" in answer:
             raise RuntimeError(f"{script}: {answer['exceptionDetails']}")
         return answer["result"].get("value")
+
+    def letters(self, size):
+        """The text size in the settings of the phone. The usual one is 16."""
+        self.ask("Page.setFontSizes", fontSizes={"standard": size})
 
     def finger(self, *points):
         """Goes down on the first point, along the others, and up."""

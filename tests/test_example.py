@@ -95,15 +95,37 @@ class ExampleTest(unittest.TestCase):
         phone.finger(outside)
         self.assertIsNone(marked(), "a tap outside takes it away")
 
-        phone.finger(inside, *((inside[0], inside[1] - step) for step in range(20, 200, 20)))
-        self.assertGreater(phone.value("scrollY"), 0)
-        self.assertIsNone(marked(), "the finger was moving the page")
-        phone.value("scrollTo(0, 0)")
-
         phone.mouse(*inside)
         self.assertEqual(marked(), 0)
         phone.mouse(*outside)
         self.assertIsNone(marked(), "a mouse takes its mark with it")
+
+        phone.finger(inside, *((inside[0], inside[1] - step) for step in range(20, 200, 20)))
+        self.assertGreater(phone.value("scrollY"), 0)
+        self.assertIsNone(marked(), "the finger was moving the page")
+
+    @unittest.skipUnless(find_browser(), "needs Chrome")
+    def test_a_name_is_never_under_its_number(self):
+        phone = self.open_on_a_phone(self.enter(), language="es")   # it has the longest name
+        phone.value("""{
+            const real = window.fetch;
+            window.fetch = async (...question) => {
+                const stats = await (await real(...question)).json();
+                return Response.json({ ...stats, now: { ...stats.now, cpu: 100, gpu: 100, temperature: 88 } });
+            };
+        }""")
+        self.wait_for(lambda: phone.value("document.getElementById('cpu').textContent").startswith("100"), 10)
+        for size in range(16, 41, 2):
+            phone.letters(size)
+            under = phone.value("""[...document.querySelectorAll(".reading")].filter((reading) => {
+                const [name, number] = ["h2", ".figure"].map((part) => {
+                    const range = document.createRange();
+                    range.selectNodeContents(reading.querySelector(part));
+                    return range.getBoundingClientRect();
+                });
+                return (name.right > number.left && name.bottom > number.top) || number.right > innerWidth;
+            }).map((reading) => reading.querySelector("h2").textContent)""")
+            self.assertEqual(under, [], f"with letters of {size}")
 
 
 if __name__ == "__main__":
