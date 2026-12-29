@@ -328,6 +328,13 @@ class InstallTest(unittest.TestCase):
         self.assertLess(out.index("restart ps4-disk-guard.service"), out.index("t3os-update-agents.service"))
         self.assertTrue((self.root / "usr/local/sbin/ps4-disk-guard").exists())
 
+    def test_the_screens_are_only_for_the_user_of_the_console(self):
+        """Seen on a virtual machine: a second account that signed in first took the main screen."""
+        out, back = self.good("install", "agents"), self.good("remove", "agents")
+        self.assertIn("not run: as_user systemctl --user enable -q t3os-display.service ", out)
+        self.assertIn("not run: as_user systemctl --user disable -q t3os-display.service ", back)
+        self.assertNotIn("--global", out + back)
+
     def test_the_guard_stays_while_the_agents_do(self):
         self.good("install", "agents")
         code, _, error = self.install("remove", "guard")
@@ -350,6 +357,7 @@ class InstallTest(unittest.TestCase):
     @unittest.skipIf(missing("go"), "needs go")
     def test_the_panel_is_built_for_the_console(self):
         (self.bin / "go").unlink()
+        fake_command(self.bin, "uname", 'case $1 in -s) echo Linux ;; *) echo x86_64 ;; esac')
         self.good("install", "panel")
         head = (self.root / "usr/local/bin/ps4-panel").read_bytes()[:20]
         self.assertEqual(head[:5], b"\x7fELF\x02")   # 64 bits

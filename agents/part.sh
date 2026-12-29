@@ -27,7 +27,7 @@ agents_packages() {
 agents_notes() {
   agents_danger
   echo "Because of that, the installation asks for a \"yes\" before it changes anything."
-  echo "Services of every user: ${SCREENS//.service/}. They start with the console, because $PS4_USER keeps its services without signing in (linger)."
+  echo "Services of $PS4_USER: ${SCREENS//.service/}. They start with the console, because $PS4_USER keeps its services without signing in (linger)."
   echo "Service of the system: t3os-update-agents. It installs the latest Claude Code and Codex with npm now, and updates them each hour, as root."
   echo "From dl.google.com, unless it is there: Google Chrome. Its package also adds Google's own list to apt."
   echo "The desktop tools are added to ~/.claude.json and ~/.codex/config.toml. Codex can look at its screen without asking. To open programs, type or use the mouse it follows the approvals of its session."
@@ -89,11 +89,12 @@ agents_start() {
   echo "   Claude Code and Codex, from npm"
   run systemctl start t3os-update-agents.service || stop "Claude Code or Codex could not be installed. The reason: journalctl -u t3os-update-agents -n 30"
   run systemctl enable -q --now t3os-update-agents.timer
-  # shellcheck disable=SC2086 # one word for each service
-  run systemctl --global enable -q $SCREENS
   run loginctl enable-linger "$PS4_USER"
   [ -n "$ROOT" ] || wait_for_user_services
   run as_user systemctl --user daemon-reload
+  # Not for every user (--global): the first one to sign in would take the main screen, and the others would have none.
+  # shellcheck disable=SC2086 # one word for each service
+  run as_user systemctl --user enable -q $SCREENS
   # shellcheck disable=SC2086
   run as_user systemctl --user restart $SCREENS
   run as_user claude mcp remove --scope user desktop >/dev/null 2>&1 || true
@@ -121,7 +122,7 @@ agents_stop() {
   run as_user systemctl --user stop $SCREENS 't3os-space-*.slice' || true
   run as_user /usr/local/bin/t3os-space unshare || true
   # shellcheck disable=SC2086
-  run systemctl --global disable -q $SCREENS
+  run as_user systemctl --user disable -q $SCREENS || true
 }
 agents_after() {
   if [ "$(recall linger)" = no ]; then run loginctl disable-linger "$PS4_USER" || true; fi
