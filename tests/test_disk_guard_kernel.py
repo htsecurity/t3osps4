@@ -18,6 +18,7 @@ from tests.helpers import load
 ASKED = os.environ.get("PS4_KERNEL_TESTS") == "1"
 SIZE = 64 * 1024 * 1024
 SECTOR = 512
+SECONDS = 10
 MAP = f"ps4guardtest{os.getpid()}"
 
 
@@ -47,8 +48,16 @@ class KernelTest(unittest.TestCase):
         with open(path, "wb") as f:
             f.truncate(size)
         device = run("losetup", "--find", "--show", str(path))
-        self.addCleanup(run, "losetup", "--detach", device)
+        self.addCleanup(self.close_loop, device)
         return device
+
+    def close_loop(self, device):
+        """While udev is still looking at it, the kernel only notes the order, and what is under it stays in use."""
+        run("losetup", "--detach", device)
+        file = pathlib.Path(f"/sys/class/block/{os.path.basename(device)}/loop/backing_file")
+        until = time.monotonic() + SECONDS
+        while file.exists() and time.monotonic() < until:
+            time.sleep(0.05)
 
     def mount(self, device):
         folder = pathlib.Path(tempfile.mkdtemp(dir=self.folder))
@@ -78,7 +87,8 @@ class KernelTest(unittest.TestCase):
         run("sync", "-f", str(self.mounted))
         pathlib.Path("/proc/sys/vm/drop_caches").write_text("3\n")
         self.assertEqual((self.mounted / "file").read_bytes(), written)
-        self.assertNotIn(" ro,", next(line for line in open("/proc/mounts") if str(self.mounted) in line))
+        with open("/proc/mounts") as mounts:
+            self.assertNotIn(" ro,", next(line for line in mounts if str(self.mounted) in line))
         self.system.set_read_only(self.name, False)
         self.assertFalse(self.system.is_read_only(self.name))
         self.write_first_sector(self.disk)
@@ -108,11 +118,12 @@ class KernelTest(unittest.TestCase):
 
     def test_partitions_follow_their_disk(self):
         disk = self.loop_device(self.folder / "parted", SIZE)
-        subprocess.run(["sfdisk", "-q", disk], input=",16M\n,16M\n", text=True, check=True, capture_output=True)
+        # partx tells the kernel. Without --no-reread, sfdisk stops if udev is still looking at the new disk.
+        subprocess.run(["sfdisk", "-q", "--no-reread", "--no-tell-kernel", disk], input=",16M\n,16M\n", text=True, check=True, capture_output=True)
         run("partx", "--update", disk)
         self.addCleanup(run, "partx", "--delete", disk)
         name = os.path.basename(disk)
-        deadline = time.monotonic() + 10
+        deadline = time.monotonic() + SECONDS
         while len(self.system.partitions(name)) < 2 and time.monotonic() < deadline:
             time.sleep(0.1)
         self.assertEqual(self.system.partitions(name), [f"{name}p1", f"{name}p2"])
