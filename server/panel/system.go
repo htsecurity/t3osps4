@@ -167,6 +167,16 @@ func readUptime(path string) *int64 {
 }
 
 func readMemory(path string) *Usage {
+	values := readMeminfo(path, "MemTotal", "MemAvailable")
+	total, free := values["MemTotal"], values["MemAvailable"]
+	if values == nil || total == 0 || free > total {
+		return nil
+	}
+	return &Usage{Free: free, Total: total, Level: memoryLevel(free, total)}
+}
+
+// readMeminfo returns these lines of /proc/meminfo, in bytes, or nil if any of them cannot be read.
+func readMeminfo(path string, names ...string) map[string]uint64 {
 	file, err := os.Open(path)
 	if err != nil {
 		return nil
@@ -178,7 +188,7 @@ func readMemory(path string) *Usage {
 	for scanner.Scan() {
 		name, rest, found := strings.Cut(scanner.Text(), ":")
 		fields := strings.Fields(rest)
-		if !found || len(fields) == 0 || (name != "MemTotal" && name != "MemAvailable") {
+		if !found || len(fields) == 0 || !slices.Contains(names, name) {
 			continue
 		}
 		kib, err := strconv.ParseUint(fields[0], 10, 53)
@@ -187,12 +197,10 @@ func readMemory(path string) *Usage {
 		}
 		values[name] = kib * 1024
 	}
-	total, hasTotal := values["MemTotal"]
-	free, hasFree := values["MemAvailable"]
-	if scanner.Err() != nil || !hasTotal || !hasFree || total == 0 || free > total {
+	if scanner.Err() != nil || len(values) != len(names) {
 		return nil
 	}
-	return &Usage{Free: free, Total: total, Level: memoryLevel(free, total)}
+	return values
 }
 
 func memoryLevel(free, total uint64) Level {
