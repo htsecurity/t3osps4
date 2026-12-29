@@ -91,9 +91,12 @@ class TemporaryCodeTest(CodesTest):
                                 [("PANEL=http://localhost\n", f"PANEL=http://127.0.0.1:{self.port}\n")])
         self.log = open(self.temporary / "log", "w+")
         self.addCleanup(self.log.close)
-        self.panel = subprocess.Popen([f"{self.built}/ps4-panel", "-listen", f"127.0.0.1:{self.port}", "-key-file", self.key, "-temporary-code-file", self.file,
-                                       "-request-file", self.temporary / "request", "-root", self.root], stdout=self.log, stderr=self.log)
+        self.start()
         self.addCleanup(self.stop)
+
+    def start(self):
+        self.panel = subprocess.Popen([f"{self.built}/ps4-panel", "-listen", f"127.0.0.1:{self.port}", "-key-file", self.key, "-temporary-code-file", self.file,
+                                       "-request-file", self.temporary / "request", "-sessions-file", self.temporary / "sessions.json", "-root", self.root], stdout=self.log, stderr=self.log)
         self.wait_for_panel()
 
     def wait_for_panel(self):
@@ -109,10 +112,10 @@ class TemporaryCodeTest(CodesTest):
         self.panel.kill()
         self.panel.wait()
 
-    def ask(self, method, path, body=None, cookie=None):
+    def ask(self, method, path, body=None, cookie=None, origin=None):
         connection = http.client.HTTPConnection("127.0.0.1", self.port, timeout=10)
         self.addCleanup(connection.close)
-        headers = {"Cookie": cookie} if cookie else {}
+        headers = {**({"Cookie": cookie} if cookie else {}), "Origin": origin or f"http://127.0.0.1:{self.port}"}
         connection.request(method, path, body, {**headers, "Content-Type": "application/x-www-form-urlencoded"} if body else headers)
         return connection.getresponse()
 
@@ -131,13 +134,32 @@ class TemporaryCodeTest(CodesTest):
         code, out = self.new_code()
         self.assertIn(f"http://{ADDRESS}/login?code={code}\n", out)
         self.assertNotIn(HOUSE, out)
-        self.assertEqual(self.enter(code), 303)
-        self.assertEqual(self.enter(code.upper().replace("-", " ")), 303)
-        answer = self.get(f"/login?code={code}")
-        self.assertEqual(answer.status, 303)
+        self.assertIn("stays in for 12 hours at most", out)
+        self.assertEqual(self.enter(code), 200)
+        page = self.get(f"/login?code={code}")   # the link puts it in the field, and the person presses the button
+        self.assertEqual((page.status, page.getheader("Set-Cookie")), (200, None))
+        self.assertIn(f'value="{code}"', page.read().decode())
+        answer = self.ask("POST", "/login", urllib.parse.urlencode({"code": code.upper().replace("-", " ")}))
         cookie = answer.getheader("Set-Cookie").split(";")[0]
+        self.assertIn("Max-Age=43200", answer.getheader("Set-Cookie"))
         self.assertEqual(self.get("/api/status", cookie).status, 200)
         self.assertEqual(self.get("/api/status").status, 401)
+
+    def test_trying_the_code_does_not_leave_a_session(self):
+        self.new_code()
+        self.assertFalse((self.temporary / "sessions.json").exists())
+        self.assertEqual(self.enter(HOUSE), 200)
+        saved = (self.temporary / "sessions.json").read_text()
+        self.assertEqual(saved.count('"cookie"'), 1)
+        self.assertNotIn(HOUSE, saved)
+
+    def test_a_device_of_the_house_stays_in_after_a_restart_and_a_guest_does_not(self):
+        def cookie(code):
+            return self.ask("POST", "/login", urllib.parse.urlencode({"code": code})).getheader("Set-Cookie").split(";")[0]
+        guest, house = cookie(self.new_code()[0]), cookie(HOUSE)
+        self.stop()
+        self.start()
+        self.assertEqual([self.get("/api/status", c).status for c in (house, guest)], [200, 401])
 
     def test_its_file_says_nothing_to_whoever_reads_it(self):
         code, _ = self.new_code()
@@ -151,12 +173,12 @@ class TemporaryCodeTest(CodesTest):
     def test_a_new_one_replaces_the_one_before_and_not_the_one_of_the_house(self):
         old, _ = self.new_code()
         new, _ = self.new_code()
-        self.assertEqual([self.enter(old), self.enter(new), self.enter(HOUSE)], [401, 303, 303])
+        self.assertEqual([self.enter(old), self.enter(new), self.enter(HOUSE)], [401, 200, 200])
 
     def test_it_ends_after_ten_minutes(self):
         code, _ = self.new_code()
         write(self.root / "proc/uptime", "1599.00 1.0\n")
-        self.assertEqual(self.enter(code), 303)
+        self.assertEqual(self.enter(code), 200)
         write(self.root / "proc/uptime", "1600.00 1.0\n")
         self.assertEqual(self.enter(code), 401)
 

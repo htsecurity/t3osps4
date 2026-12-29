@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"fmt"
 	"io"
 	"log"
 	"net/http"
@@ -9,6 +10,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 )
@@ -19,12 +21,18 @@ type testPanel struct {
 	*testing.T
 	handler     http.Handler
 	auth        *Auth
+	clock       *fakeClock
 	requestFile string
+	keys        keys // of a device that entered with the code of the house
 }
 
 func newTestPanel(t *testing.T) *testPanel {
 	t.Helper()
-	auth, _ := newTestAuth(t, testCode)
+	auth, clock := newTestAuth(t, testCode)
+	house, err := auth.sessions.open(false, "iPhone", "")
+	if err != nil {
+		t.Fatal(err)
+	}
 	requestFile := filepath.Join(t.TempDir(), "request")
 	server := &Server{
 		auth:        auth,
@@ -33,10 +41,34 @@ func newTestPanel(t *testing.T) *testPanel {
 		shareUser:   "ps4",
 		hostname:    func() (string, error) { return "PS4", nil },
 	}
-	return &testPanel{T: t, handler: server.handler(), auth: auth, requestFile: requestFile}
+	return &testPanel{T: t, handler: server.handler(), auth: auth, clock: clock, requestFile: requestFile, keys: house}
 }
 
-func (p *testPanel) cookie() string { return cookieName + "=" + p.auth.cookieHash }
+func (p *testPanel) cookie() string { return cookieOf(p.keys) }
+
+func cookieOf(k keys) string { return cookieName + "=" + k.cookie }
+
+// login sends the form as the page does. more: other headers, or "" to take one away.
+func (p *testPanel) login(code string, more map[string]string) *http.Response {
+	headers := map[string]string{"Content-Type": "application/x-www-form-urlencoded", "Origin": "http://" + testHost}
+	for name, value := range more {
+		headers = with(headers, name, value)
+	}
+	return p.send("POST", "/login", url.Values{"code": {code}}.Encode(), headers)
+}
+
+// enter is a device that types the code, and what its browser keeps.
+func (p *testPanel) enter(code string) keys {
+	p.Helper()
+	response := p.login(code, nil)
+	body, err := io.ReadAll(response.Body)
+	found := regexp.MustCompile(`<script id="orders" type="application/json">"(\w+)"</script>`).FindSubmatch(body)
+	cookies := response.Cookies()
+	if err != nil || response.StatusCode != http.StatusOK || len(cookies) != 1 || found == nil {
+		p.Fatalf("login: %d with cookies %v, %v: %s", response.StatusCode, cookies, err, body)
+	}
+	return keys{cookies[0].Value, string(found[1])}
+}
 
 func (p *testPanel) send(method, target, body string, headers map[string]string) *http.Response {
 	request := httptest.NewRequest(method, target, strings.NewReader(body))
@@ -44,6 +76,10 @@ func (p *testPanel) send(method, target, body string, headers map[string]string)
 	for name, value := range headers {
 		if name == "Host" {
 			request.Host = value
+			continue
+		}
+		if name == "RemoteAddr" {
+			request.RemoteAddr = value
 			continue
 		}
 		request.Header.Set(name, value)
@@ -60,8 +96,10 @@ func (p *testPanel) want(name string, got *http.Response, status int) {
 	}
 }
 
-func (p *testPanel) actionHeaders() map[string]string {
-	return map[string]string{"Cookie": p.cookie(), "Origin": "http://" + testHost, "Content-Type": "application/json"}
+func (p *testPanel) actionHeaders() map[string]string { return ordersOf(p.keys) }
+
+func ordersOf(k keys) map[string]string {
+	return map[string]string{"Cookie": cookieOf(k), ordersHeader: k.orders, "Origin": "http://" + testHost, "Content-Type": "application/json"}
 }
 
 func with(headers map[string]string, name, value string) map[string]string {
@@ -79,20 +117,20 @@ func with(headers map[string]string, name, value string) map[string]string {
 
 func TestOnlyLoginAssetsAndHealthAreOpen(t *testing.T) {
 	p := newTestPanel(t)
-	for _, path := range []string{"/health", "/login", "/login/done", "/assets/panel.css", "/assets/icon.svg"} {
+	for _, path := range []string{"/health", "/login", "/assets/panel.css", "/assets/icon.svg", "/assets/login.js", "/assets/welcome.js"} {
 		p.want("open "+path, p.send("GET", path, "", nil), http.StatusOK)
 	}
-	for _, path := range []string{"/api/status", "/assets/panel.js", "/assets/", "/nothing", "/web/index.html"} {
+	for _, path := range []string{"/api/status", "/api/sessions", "/assets/panel.js", "/assets/", "/nothing", "/web/index.html"} {
 		p.want("closed "+path, p.send("GET", path, "", nil), http.StatusUnauthorized)
 	}
-	for _, path := range []string{"/api/action", "/api/code"} {
+	for _, path := range []string{"/api/action", "/api/sessions/end", "/api/sessions/end-all"} {
 		p.want("closed "+path, p.send("POST", path, "{}", with(p.actionHeaders(), "Cookie", "")), http.StatusUnauthorized)
 	}
 	home := p.send("GET", "/", "", nil)
 	if home.StatusCode != http.StatusSeeOther || home.Header.Get("Location") != "/login" {
 		t.Errorf("home without cookie: %d to %q", home.StatusCode, home.Header.Get("Location"))
 	}
-	for _, cookie := range []string{cookieName + "=", cookieName + "=" + testCode, cookieName + "=" + strings.Repeat("0", 64)} {
+	for _, cookie := range []string{cookieName + "=", cookieName + "=" + testCode, cookieName + "=" + hashOf(p.keys.cookie), cookieName + "=" + p.keys.orders} {
 		p.want("forged cookie", p.send("GET", "/api/status", "", map[string]string{"Cookie": cookie}), http.StatusUnauthorized)
 	}
 	for _, path := range []string{"/", "/api/status", "/assets/panel.js"} {
@@ -104,62 +142,96 @@ func TestOnlyLoginAssetsAndHealthAreOpen(t *testing.T) {
 	}
 }
 
-func TestLoginThroughTheQRAndTheForm(t *testing.T) {
+func TestTheFormOpensAndOnlyFromThisPage(t *testing.T) {
 	p := newTestPanel(t)
-	form := map[string]string{"Content-Type": "application/x-www-form-urlencoded"}
-	body := url.Values{"code": {"FAKE 0001"}}.Encode()
-	for name, response := range map[string]*http.Response{
-		"QR":                      p.send("GET", "/login?code=fake-0001", "", nil),
-		"form, same origin":       p.send("POST", "/login", body, with(form, "Origin", "http://"+testHost)),
-		"form, null origin":       p.send("POST", "/login", body, with(form, "Origin", "null")),
-		"form, no origin at all":  p.send("POST", "/login", body, form),
-		"form, trustworthy fetch": p.send("POST", "/login", body, with(form, "Sec-Fetch-Site", "same-origin")),
+	first, second := p.enter("FAKE 0001"), p.enter(testCode)
+	if first == second || strings.Contains(first.cookie+first.orders, "fake") {
+		t.Errorf("two logins gave %v and %v", first, second)
+	}
+	p.want("trustworthy fetch", p.login(testCode, map[string]string{"Sec-Fetch-Site": "same-origin"}), http.StatusOK)
+	// A foreign page can send a form with "null" as its origin, so our own page never does.
+	for name, headers := range map[string]map[string]string{
+		"foreign origin": {"Origin": "http://evil.example"},
+		"other port":     {"Origin": "http://" + testHost + ":8096"},
+		"null origin":    {"Origin": "null"},
+		"no origin":      {"Origin": ""},
+		"cross-site":     {"Sec-Fetch-Site": "cross-site"},
 	} {
-		cookies := response.Cookies()
-		if response.StatusCode != http.StatusSeeOther || response.Header.Get("Location") != "/login/done" {
-			t.Errorf("%s: %d to %q", name, response.StatusCode, response.Header.Get("Location"))
-		}
-		if len(cookies) != 1 || cookies[0].Value != p.auth.cookieHash || strings.Contains(cookies[0].String(), "fake") {
-			t.Errorf("%s: cookies = %v", name, cookies)
+		for range loginBurst + 1 { // and it does not spend the tries of this address
+			response := p.login("wrong-code", headers)
+			if response.StatusCode != http.StatusForbidden || len(response.Cookies()) != 0 {
+				t.Fatalf("%s: %d with cookies %v", name, response.StatusCode, response.Cookies())
+			}
 		}
 	}
-	for name, headers := range map[string]map[string]string{
-		"foreign origin": with(form, "Origin", "http://evil.example"),
-		"other port":     with(form, "Origin", "http://"+testHost+":8096"),
-		"cross-site":     with(form, "Sec-Fetch-Site", "cross-site"),
-	} {
-		response := p.send("POST", "/login", body, headers)
-		if response.StatusCode != http.StatusForbidden || len(response.Cookies()) != 0 {
-			t.Errorf("%s: %d with cookies %v", name, response.StatusCode, response.Cookies())
-		}
+	p.want("the owner, from the same address", p.login(testCode, nil), http.StatusOK)
+	if got := p.send("GET", "/login", "", nil).Header.Get("Referrer-Policy"); got != "same-origin" {
+		t.Errorf("Referrer-Policy of the form = %q: with no-referrer its origin would be null", got)
 	}
 }
 
-func TestWrongCodesAreLimitedButCookiesKeepWorking(t *testing.T) {
+func TestALinkFillsTheFormAndTriesNothing(t *testing.T) {
+	p := newTestPanel(t)
+	picture := map[string]string{"Sec-Fetch-Site": "cross-site", "Sec-Fetch-Dest": "image"}
+	for range loginBurst * 3 {
+		response := p.send("GET", "/login?code=wrong-code", "", picture)
+		p.want("a picture of a foreign page", response, http.StatusOK)
+	}
+	response := p.send("GET", "/login?code="+testCode, "", nil)
+	body, err := io.ReadAll(response.Body)
+	if err != nil || !strings.Contains(string(body), `value="`+testCode+`"`) || len(response.Cookies()) != 0 {
+		t.Errorf("the QR: cookies %v, %v, %s", response.Cookies(), err, body)
+	}
+	p.want("and then the button", p.login(testCode, nil), http.StatusOK)
+	long, err := io.ReadAll(p.send("GET", "/login?code="+strings.Repeat("a", maxCodeBytes+1), "", nil).Body)
+	if err != nil || !strings.Contains(string(long), `value=""`) {
+		t.Errorf("something that is not a code is in the field: %s, %v", long, err)
+	}
+	withCookie := map[string]string{"Cookie": p.cookie()}
+	inside := p.send("GET", "/login?code="+testCode, "", withCookie)
+	if inside.StatusCode != http.StatusSeeOther || inside.Header.Get("Location") != "/" {
+		t.Errorf("the QR again: %d to %q", inside.StatusCode, inside.Header.Get("Location"))
+	}
+	p.want("a browser that lost its key for orders", p.send("GET", "/login?again", "", withCookie), http.StatusOK)
+}
+
+func TestOneAddressThatGuessesDoesNotLockOutTheOthers(t *testing.T) {
 	p := newTestPanel(t)
 	var logged bytes.Buffer
 	log.SetOutput(&logged)
 	defer log.SetOutput(os.Stderr)
 
+	guesser := map[string]string{"RemoteAddr": "192.0.2.66:5000"}
 	for range loginBurst {
-		response := p.send("GET", "/login?code=wrong-code", "", nil)
+		response := p.login("wrong-code", guesser)
 		p.want("wrong code", response, http.StatusUnauthorized)
 		if len(response.Cookies()) != 0 {
 			t.Fatal("a wrong code got a cookie")
 		}
 	}
-	limited := p.send("GET", "/login?code="+testCode, "", nil)
-	p.want("limited", limited, http.StatusTooManyRequests)
-	if limited.Header.Get("Retry-After") == "" || len(limited.Cookies()) != 0 {
-		t.Errorf("limited answer: %v", limited.Header)
+	for i, port := range []string{"5000", "5001"} {
+		// Whatever it says about where it comes from.
+		limited := p.login(testCode, map[string]string{"RemoteAddr": "192.0.2.66:" + port, "X-Forwarded-For": fmt.Sprintf("192.0.2.%d", i+70)})
+		p.want("limited", limited, http.StatusTooManyRequests)
+		if limited.Header.Get("Retry-After") == "" || len(limited.Cookies()) != 0 {
+			t.Errorf("limited answer: %v", limited.Header)
+		}
 	}
-	withCookie := map[string]string{"Cookie": p.cookie()}
-	p.want("page with cookie", p.send("GET", "/", "", withCookie), http.StatusOK)
-	p.want("QR again with cookie", p.send("GET", "/login?code=wrong-code", "", withCookie), http.StatusSeeOther)
-	p.want("action with cookie", p.send("POST", "/api/action", `{"action":"poweroff"}`, p.actionHeaders()), http.StatusAccepted)
+	p.want("the owner, from another address", p.login(testCode, nil), http.StatusOK)
+	p.want("page with cookie", p.send("GET", "/", "", map[string]string{"Cookie": p.cookie(), "RemoteAddr": "192.0.2.66:5000"}), http.StatusOK)
 	if strings.Contains(logged.String(), "wrong-code") || strings.Contains(logged.String(), testCode) {
 		t.Errorf("a code reached the log: %s", logged.String())
 	}
+}
+
+func TestACodeCanBeCheckedWithoutEntering(t *testing.T) {
+	p := newTestPanel(t)
+	form := map[string]string{"Content-Type": "application/x-www-form-urlencoded", "Origin": "http://" + testHost}
+	response := p.send("POST", "/login", "check=yes&code="+testCode, form)
+	if response.StatusCode != http.StatusNoContent || len(response.Cookies()) != 0 || len(p.auth.sessions.list) != 1 {
+		t.Errorf("check: %d, cookies %v, %d sessions", response.StatusCode, response.Cookies(), len(p.auth.sessions.list))
+	}
+	p.want("a wrong one", p.send("POST", "/login", "check=yes&code=wrong-code", form), http.StatusUnauthorized)
 }
 
 func TestHostList(t *testing.T) {
@@ -207,6 +279,8 @@ func TestActionsThatMustNotReachTheRequestFile(t *testing.T) {
 		"PUT":                 {"PUT", body, good, http.StatusNotFound},
 		"no cookie":           {"POST", body, with(good, "Cookie", ""), http.StatusUnauthorized},
 		"no origin":           {"POST", body, with(good, "Origin", ""), http.StatusForbidden},
+		"cookie and origin":   {"POST", body, with(good, ordersHeader, ""), http.StatusForbidden},
+		"the cookie twice":    {"POST", body, with(good, ordersHeader, p.keys.cookie), http.StatusForbidden},
 		"null origin":         {"POST", body, with(good, "Origin", "null"), http.StatusForbidden},
 		"foreign origin":      {"POST", body, with(good, "Origin", "http://evil.example"), http.StatusForbidden},
 		"Jellyfin's origin":   {"POST", body, with(good, "Origin", "http://ps4.local:8096"), http.StatusForbidden},
@@ -246,19 +320,19 @@ func TestActionReportsAFailedWrite(t *testing.T) {
 	}
 }
 
-func TestCodeIsShownOnlyToAnAuthenticatedPost(t *testing.T) {
+func TestNothingShowsTheCodeOfTheHouseNorTheKeys(t *testing.T) {
 	p := newTestPanel(t)
 	good := p.actionHeaders()
-	body, err := io.ReadAll(p.send("POST", "/api/code", "{}", good).Body)
-	if err != nil || strings.TrimSpace(string(body)) != `{"code":"fake-0001"}` {
-		t.Errorf("code = %s, %v", body, err)
-	}
-	p.want("GET", p.send("GET", "/api/code", "", good), http.StatusNotFound)
-	p.want("other origin", p.send("POST", "/api/code", "{}", with(good, "Origin", "http://ps4.local:8096")), http.StatusForbidden)
-	for _, path := range []string{"/", "/api/status", "/assets/panel.js"} {
+	p.want("the old way", p.send("POST", "/api/code", "{}", good), http.StatusNotFound)
+	for _, path := range []string{"/", "/api/status", "/api/sessions", "/assets/panel.js", "/login?again"} {
 		body, err := io.ReadAll(p.send("GET", path, "", good).Body)
-		if err != nil || strings.Contains(string(body), testCode) {
-			t.Errorf("%s contains the code (%v)", path, err)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for name, secret := range map[string]string{"code": testCode, "cookie": p.keys.cookie, "key for orders": p.keys.orders, "hash": hashOf(p.keys.cookie)} {
+			if strings.Contains(string(body), secret) {
+				t.Errorf("%s contains the %s", path, name)
+			}
 		}
 	}
 }
@@ -268,12 +342,15 @@ func TestSecurityHeadersOnEveryAnswer(t *testing.T) {
 	for _, target := range []string{"/", "/login", "/health", "/api/status", "/nothing"} {
 		header := p.send("GET", target, "", nil).Header
 		for name, want := range map[string]string{
-			"Cache-Control": "no-store", "Referrer-Policy": "no-referrer",
+			"Cache-Control":          "no-store",
 			"X-Content-Type-Options": "nosniff", "X-Frame-Options": "DENY",
 		} {
 			if got := header.Get(name); got != want {
 				t.Errorf("%s: %s = %q, want %q", target, name, got, want)
 			}
+		}
+		if got := header.Get("Referrer-Policy"); got != "no-referrer" && target != "/login" {
+			t.Errorf("%s: Referrer-Policy = %q", target, got)
 		}
 		policy := header.Get("Content-Security-Policy")
 		if !strings.Contains(policy, "default-src 'none'") || strings.Contains(policy, "unsafe") {
@@ -282,12 +359,17 @@ func TestSecurityHeadersOnEveryAnswer(t *testing.T) {
 	}
 }
 
-func TestLoginErrorIsEscapedAndCodeIsNotEchoed(t *testing.T) {
+func TestTheCodeIsEscapedAndAWrongOneIsNotRepeated(t *testing.T) {
 	p := newTestPanel(t)
 	log.SetOutput(io.Discard)
 	defer log.SetOutput(os.Stderr)
-	body, err := io.ReadAll(p.send("GET", "/login?code=%3Cscript%3Ealert(1)", "", nil).Body)
-	if err != nil || strings.Contains(string(body), "alert(1)") || !strings.Contains(string(body), "That is not the code") {
-		t.Errorf("login page = %s, %v", body, err)
+	const nasty = `"><script>alert(1)`
+	filled, err := io.ReadAll(p.send("GET", "/login?code="+url.QueryEscape(nasty), "", nil).Body)
+	if err != nil || strings.Contains(string(filled), nasty) || strings.Contains(string(filled), "<script>alert") {
+		t.Errorf("login page = %s, %v", filled, err)
+	}
+	wrong, err := io.ReadAll(p.login(nasty, nil).Body)
+	if err != nil || strings.Contains(string(wrong), "alert(1)") || !strings.Contains(string(wrong), "That is not the code") {
+		t.Errorf("login page = %s, %v", wrong, err)
 	}
 }

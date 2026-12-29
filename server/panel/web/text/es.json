@@ -26,9 +26,7 @@
     "shareWindowsHow": "Abre el Explorador de archivos y escribe en la barra de arriba",
     "shareUser": "Usuario",
     "password": "Contraseña",
-    "passwordHint": "Es el código que sale en la tele.",
-    "showPassword": "Ver la contraseña",
-    "copy": "Copiar",
+    "passwordHint": "Es la clave de la casa: la que sale en la tele. Aquí no se enseña.",
     "openT3": "Abrir T3 Code",
     "health": "Cómo está la consola",
     "disk": "Espacio",
@@ -67,7 +65,12 @@
     "enter": "Entrar",
     "welcomeTitle": "Entrando en la consola",
     "welcomeHeading": "Entrando…",
-    "openPanel": "Abrir el panel"
+    "openPanel": "Abrir el panel",
+    "devices": "Quién ha entrado",
+    "devicesText": "Cada móvil u ordenador que ha entrado con un código. El que entró con un código de diez minutos sale solo en 12 horas como mucho.",
+    "endAll": "Cerrar todas las sesiones",
+    "endAllAsk": "¿Cerrar todas las sesiones?",
+    "endAllWhat": "Todos los aparatos de la lista tendrán que entrar otra vez con un código, y este también."
   },
   "server": {
     "loginFirst": "Entra primero con tu código.",
@@ -78,7 +81,8 @@
     "wrongCode": "Ese código no es, o ya ha caducado. Míralo otra vez en la tele, o pide uno nuevo en T3 Code.",
     "orderUnreadable": "No se ha entendido la orden.",
     "orderUnknown": "Esa orden no existe.",
-    "orderNotSaved": "La consola no ha podido guardar la orden."
+    "orderNotSaved": "La consola no ha podido guardar la orden.",
+    "enterAgain": "Esta página ya no vale. Entra otra vez."
   },
   "script": {
     "loadingTitle": "Hablando con la consola…",
@@ -139,9 +143,13 @@
     "stillOnTitle": "La consola sigue encendida",
     "stillOnLead": "La orden llegó, pero no parece que haya hecho nada. Vuelve al panel y prueba otra vez.",
     "backToPanel": "Volver al panel",
-    "showPassword": "Ver la contraseña",
-    "hidePassword": "Ocultar",
-    "copied": "Copiada.",
-    "notCopied": "No se ha podido copiar. Mantén el dedo encima para copiarla."
+    "thisDevice": "{device} (este)",
+    "unknownDevice": "Otro aparato",
+    "inUntil": "Hasta el {date}",
+    "guestUntil": "Con un código de diez minutos, hasta el {date}",
+    "endOne": "Cerrar sesión",
+    "endOneOf": "Cerrar sesión: {device}",
+    "ended": "Hecho. Tendrá que entrar otra vez.",
+    "notEnded": "No se ha podido. Prueba otra vez."
   }
 }

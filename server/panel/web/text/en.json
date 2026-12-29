@@ -26,9 +26,7 @@
     "shareWindowsHow": "Open File Explorer and type in the bar at the top",
     "shareUser": "User",
     "password": "Password",
-    "passwordHint": "It is the code shown on the TV.",
-    "showPassword": "Show the password",
-    "copy": "Copy",
+    "passwordHint": "It is the code of the house: the one that the TV shows. It is not shown here.",
     "openT3": "Open T3 Code",
     "health": "How the console is",
     "disk": "Space",
@@ -67,7 +65,12 @@
     "enter": "Enter",
     "welcomeTitle": "Entering the console",
     "welcomeHeading": "Entering…",
-    "openPanel": "Open the panel"
+    "openPanel": "Open the panel",
+    "devices": "Who is in",
+    "devicesText": "Every phone or computer that has entered with a code. One that entered with a ten-minute code leaves by itself after 12 hours at most.",
+    "endAll": "Log out everywhere",
+    "endAllAsk": "Log out everywhere?",
+    "endAllWhat": "Every device that you see in the list has to enter again with a code, and this one too."
   },
   "server": {
     "loginFirst": "Enter with your code first.",
@@ -78,7 +81,8 @@
     "wrongCode": "That is not the code, or it has expired. Look at the TV again, or ask for a new one in T3 Code.",
     "orderUnreadable": "The order was not understood.",
     "orderUnknown": "That order does not exist.",
-    "orderNotSaved": "The console could not save the order."
+    "orderNotSaved": "The console could not save the order.",
+    "enterAgain": "This page is no longer valid. Enter again."
   },
   "script": {
     "loadingTitle": "Talking to the console…",
@@ -139,9 +143,13 @@
     "stillOnTitle": "The console is still on",
     "stillOnLead": "The order arrived, but it does not seem to have done anything. Go back to the panel and try again.",
     "backToPanel": "Back to the panel",
-    "showPassword": "Show the password",
-    "hidePassword": "Hide",
-    "copied": "Copied.",
-    "notCopied": "It could not be copied. Hold your finger on it to copy it."
+    "thisDevice": "{device} (this one)",
+    "unknownDevice": "Another device",
+    "inUntil": "Until {date}",
+    "guestUntil": "With a ten-minute code, until {date}",
+    "endOne": "Log out",
+    "endOneOf": "Log out: {device}",
+    "ended": "Done. It has to enter again.",
+    "notEnded": "It could not be done. Try again."
   }
 }

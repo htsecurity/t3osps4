@@ -36,6 +36,7 @@ func run() error {
 	listen := flag.String("listen", ":80", "address to listen on")
 	keyFile := flag.String("key-file", defaultKeyFile(), "file with the access code (default $CREDENTIALS_DIRECTORY/code)")
 	temporaryFile := flag.String("temporary-code-file", "/run/ps4-code/code", "where ps4-code leaves the code of a few minutes")
+	sessionsFile := flag.String("sessions-file", defaultSessionsFile(), "where the sessions of the house are kept (default $STATE_DIRECTORY/sessions.json; without it, only in memory)")
 	requestFile := flag.String("request-file", "/run/ps4-panel/request", "where actions are written for the root unit")
 	shareUser := flag.String("share-user", "ps4", "user that opens the shared folder, only to show it")
 	root := flag.String("root", "/", "prefix for /proc, /sys, /run, /var and the measured disk (for tests)")
@@ -44,7 +45,7 @@ func run() error {
 		return errors.New("unexpected argument: " + flag.Arg(0))
 	}
 
-	auth, err := loadAuth(*keyFile, time.Now)
+	auth, err := loadAuth(*keyFile, *sessionsFile, time.Now)
 	if err != nil {
 		return err
 	}
@@ -68,6 +69,13 @@ func run() error {
 func defaultKeyFile() string {
 	if dir := os.Getenv("CREDENTIALS_DIRECTORY"); dir != "" {
 		return filepath.Join(dir, "code")
+	}
+	return ""
+}
+
+func defaultSessionsFile() string {
+	if dir := os.Getenv("STATE_DIRECTORY"); dir != "" {
+		return filepath.Join(dir, "sessions.json")
 	}
 	return ""
 }

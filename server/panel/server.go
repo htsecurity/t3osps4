@@ -7,6 +7,7 @@ import (
 	"html/template"
 	"io"
 	"log"
+	"maps"
 	"mime"
 	"net"
 	"net/http"
@@ -20,7 +21,8 @@ var pages = template.Must(template.New("").Option("missingkey=error").ParseFS(we
 
 const (
 	maxBodyBytes = 1024
-	// The bucket gives one more try every loginRefill; ask for a little more.
+	maxCodeBytes = 40 // as the field of the page
+	// An address gets one more try every loginRefill; ask for a little more.
 	retryAfterSeconds = "15"
 
 	// Trusted Types stops the page's own script from ever writing HTML from a string.
@@ -46,16 +48,18 @@ func (s *Server) handler() http.Handler {
 	})
 	mux.HandleFunc("GET /login", s.enter)
 	mux.HandleFunc("POST /login", s.enterForm)
-	mux.HandleFunc("GET /login/done", s.page("welcome.html"))
-	mux.HandleFunc("GET /assets/panel.css", asset("panel.css"))
-	mux.HandleFunc("GET /assets/icon.svg", asset("icon.svg"))
+	for _, name := range []string{"panel.css", "icon.svg", "login.js", "welcome.js"} {
+		mux.HandleFunc("GET /assets/"+name, asset(name))
+	}
 
-	mux.Handle("GET /{$}", s.private(s.page("index.html")))
-	mux.Handle("GET /assets/panel.js", s.private(asset("panel.js")))
+	mux.Handle("GET /{$}", s.private(s.index))
+	mux.Handle("GET /assets/panel.js", s.private(ofAnySession(asset("panel.js"))))
 	mux.Handle("GET /api/status", s.private(s.status))
-	mux.Handle("POST /api/action", s.private(sameOrigin(s.action)))
-	mux.Handle("POST /api/code", s.private(sameOrigin(s.revealCode)))
-	mux.Handle("/", s.private(http.NotFound))
+	mux.Handle("GET /api/sessions", s.private(withOrdersKey(s.listSessions)))
+	mux.Handle("POST /api/action", s.order(s.action))
+	mux.Handle("POST /api/sessions/end", s.order(s.endSession))
+	mux.Handle("POST /api/sessions/end-all", s.order(s.endEverySession))
+	mux.Handle("/", s.private(ofAnySession(http.NotFound)))
 
 	return s.guard(mux)
 }
@@ -102,10 +106,16 @@ func (s *Server) hostAllowed(hostport string) bool {
 	return host == name || host == name+".local"
 }
 
-func (s *Server) private(next http.HandlerFunc) http.Handler {
+type sessionHandler func(http.ResponseWriter, *http.Request, session)
+
+func ofAnySession(next http.HandlerFunc) sessionHandler {
+	return func(w http.ResponseWriter, r *http.Request, _ session) { next(w, r) }
+}
+
+func (s *Server) private(next sessionHandler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if s.auth.hasCookie(r) {
-			next(w, r)
+		if who, found := s.auth.sessions.of(r); found {
+			next(w, r, who)
 			return
 		}
 		if r.Method == http.MethodGet && r.URL.Path == "/" {
@@ -116,76 +126,106 @@ func (s *Server) private(next http.HandlerFunc) http.Handler {
 	})
 }
 
+// order is for what changes something. It takes the cookie, the exact origin and the key for orders.
+func (s *Server) order(next sessionHandler) http.Handler {
+	return s.private(sameOrigin(withOrdersKey(next)))
+}
+
 // sameOrigin asks for the exact origin, port included: Jellyfin and T3 Code live on the
 // same host, and for a browser that is "same-site", so SameSite=Strict lets them through.
-// Browsers send Sec-Fetch-Site only to https and localhost, so it cannot be required.
-func sameOrigin(next http.HandlerFunc) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		if r.Header.Get("Origin") != "http://"+r.Host || foreignFetch(r) {
+func sameOrigin(next sessionHandler) sessionHandler {
+	return func(w http.ResponseWriter, r *http.Request, who session) {
+		if !fromThisPage(r) {
 			writeError(w, r, http.StatusForbidden, "foreignOrder")
 			return
 		}
-		next(w, r)
+		next(w, r, who)
 	}
 }
 
-func foreignFetch(r *http.Request) bool {
+// withOrdersKey asks for the second key of the session. The other services of this host receive
+// the cookie from the browser, and could send it from here with any origin. They never see this
+// one: the browser gets it once, when it enters, and keeps it for this page only (web/welcome.js).
+func withOrdersKey(next sessionHandler) sessionHandler {
+	return func(w http.ResponseWriter, r *http.Request, who session) {
+		if !sameHash(r.Header.Get(ordersHeader), who.Orders) {
+			writeError(w, r, http.StatusForbidden, "enterAgain")
+			return
+		}
+		next(w, r, who)
+	}
+}
+
+// fromThisPage is true only for a request that a page of this panel sent. Every browser puts the
+// origin in a POST. They send Sec-Fetch-Site only to https and localhost, so it cannot be required.
+func fromThisPage(r *http.Request) bool {
 	site := r.Header.Get("Sec-Fetch-Site")
-	return site != "" && site != "same-origin"
+	return r.Header.Get("Origin") == "http://"+r.Host && (site == "" || site == "same-origin")
 }
 
-// enter shows the login page, or takes the code from the QR on the TV.
+// enter shows the login page, with the code of the link or of the QR already in its place. It
+// does not try the code: a foreign page can make a browser ask for any address, as if it were a
+// picture, and would spend the tries of whoever is looking at it.
 func (s *Server) enter(w http.ResponseWriter, r *http.Request) {
-	if s.auth.hasCookie(r) {
-		http.Redirect(w, r, "/login/done", http.StatusSeeOther)
+	query := r.URL.Query()
+	// "again" is for a browser that kept the cookie and lost the key for orders.
+	if _, found := s.auth.sessions.of(r); found && !query.Has("again") {
+		http.Redirect(w, r, "/", http.StatusSeeOther)
 		return
 	}
-	code := r.URL.Query().Get("code")
-	if code == "" {
-		s.renderLogin(w, r, http.StatusOK, "")
-		return
+	code := query.Get("code")
+	if len(code) > maxCodeBytes {
+		code = ""
 	}
-	s.tryCode(w, r, code)
+	s.renderLogin(w, r, http.StatusOK, "", code)
 }
 
 func (s *Server) enterForm(w http.ResponseWriter, r *http.Request) {
-	// Referrer-Policy: no-referrer makes browsers send "Origin: null" with a plain form, so
-	// null has to pass here. A foreign page gains nothing: it does not know the code.
-	origin := r.Header.Get("Origin")
-	if (origin != "" && origin != "null" && origin != "http://"+r.Host) || foreignFetch(r) {
-		s.renderLogin(w, r, http.StatusForbidden, "sameFormOnly")
+	if !fromThisPage(r) {
+		s.renderLogin(w, r, http.StatusForbidden, "sameFormOnly", "")
 		return
 	}
 	if err := r.ParseForm(); err != nil {
-		s.renderLogin(w, r, http.StatusBadRequest, "codeUnreadable")
+		s.renderLogin(w, r, http.StatusBadRequest, "codeUnreadable", "")
 		return
 	}
-	s.tryCode(w, r, r.PostForm.Get("code"))
-}
-
-// tryCode goes through /login/done instead of straight to "/". A scanned QR can count as a
-// cross-site navigation, and then a redirect to "/" would travel without the Strict cookie.
-// The page at /login/done starts a new navigation of our own, which does carry it.
-func (s *Server) tryCode(w http.ResponseWriter, r *http.Request, code string) {
-	switch s.auth.login(code) {
-	case loginOK:
-		s.auth.setCookie(w)
-		http.Redirect(w, r, "/login/done", http.StatusSeeOther)
+	switch result := s.auth.login(r.PostForm.Get("code"), addressOf(r)); result {
+	case loginHouse, loginTemporary:
+		if r.PostForm.Get("check") != "" { // ps4-code tries its code before it shows it
+			w.WriteHeader(http.StatusNoContent)
+			return
+		}
+		s.welcome(w, r, result == loginTemporary)
 	case loginLimited:
 		log.Printf("login: too many wrong codes (from %s)", r.RemoteAddr)
 		w.Header().Set("Retry-After", retryAfterSeconds)
-		s.renderLogin(w, r, http.StatusTooManyRequests, "tooManyTries")
+		s.renderLogin(w, r, http.StatusTooManyRequests, "tooManyTries", "")
 	default:
 		log.Printf("login: wrong code (from %s)", r.RemoteAddr)
-		s.renderLogin(w, r, http.StatusUnauthorized, "wrongCode")
+		s.renderLogin(w, r, http.StatusUnauthorized, "wrongCode", "")
 	}
 }
 
-func (s *Server) status(w http.ResponseWriter, _ *http.Request) {
+// welcome opens the session. Its page keeps the key for orders in the browser and goes to the panel.
+func (s *Server) welcome(w http.ResponseWriter, r *http.Request, temporary bool) {
+	before, _ := s.auth.sessions.of(r)
+	made, err := s.auth.sessions.open(temporary, deviceOf(r), before.Name)
+	if err != nil {
+		log.Printf("this session will not survive a restart: %v", err)
+	}
+	life := houseLife
+	if temporary {
+		life = temporaryLife
+	}
+	setCookie(w, made.cookie, life)
+	s.render(w, r, "welcome.html", http.StatusOK, map[string]any{"Orders": made.orders})
+}
+
+func (s *Server) status(w http.ResponseWriter, _ *http.Request, _ session) {
 	writeJSON(w, http.StatusOK, s.system.status())
 }
 
-func (s *Server) action(w http.ResponseWriter, r *http.Request) {
+func (s *Server) action(w http.ResponseWriter, r *http.Request, _ session) {
 	var body struct {
 		Action Action `json:"action"`
 	}
@@ -205,8 +245,48 @@ func (s *Server) action(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-func (s *Server) revealCode(w http.ResponseWriter, _ *http.Request) {
-	writeJSON(w, http.StatusOK, map[string]string{"code": s.auth.code})
+// sessionView is what the page shows of a session. None of it opens anything.
+type sessionView struct {
+	Name      string `json:"name"`
+	Device    string `json:"device"`
+	Entered   int64  `json:"entered"`
+	Ends      int64  `json:"ends"`
+	Temporary bool   `json:"temporary"`
+	Current   bool   `json:"current"`
+}
+
+func (s *Server) listSessions(w http.ResponseWriter, _ *http.Request, who session) {
+	views := []sessionView{}
+	for _, one := range s.auth.sessions.seenBy(who) {
+		views = append(views, sessionView{one.Name, one.Device, one.Entered.Unix(), one.Ends.Unix(), one.temporary, one.Name == who.Name})
+	}
+	writeJSON(w, http.StatusOK, map[string][]sessionView{"sessions": views})
+}
+
+func (s *Server) endSession(w http.ResponseWriter, r *http.Request, who session) {
+	var body struct {
+		Session string `json:"session"`
+	}
+	if err := readJSON(r, &body); err != nil {
+		writeError(w, r, http.StatusBadRequest, "orderUnreadable")
+		return
+	}
+	s.endSessions(w, r, who, func(one session) bool { return one.Name == body.Session })
+}
+
+func (s *Server) endEverySession(w http.ResponseWriter, r *http.Request, who session) {
+	s.endSessions(w, r, who, func(session) bool { return true })
+}
+
+func (s *Server) endSessions(w http.ResponseWriter, r *http.Request, who session, match func(session) bool) {
+	ended, err := s.auth.sessions.end(who, match)
+	if err != nil { // over now, but it would come back with a restart
+		log.Printf("end sessions: %v", err)
+		writeError(w, r, http.StatusInternalServerError, "orderNotSaved")
+		return
+	}
+	log.Printf("%d sessions ended (from %s)", ended, r.RemoteAddr)
+	writeJSON(w, http.StatusOK, map[string]int{"ended": ended})
 }
 
 func asset(name string) http.HandlerFunc {
@@ -225,26 +305,29 @@ func asset(name string) http.HandlerFunc {
 	}
 }
 
-func (s *Server) page(name string) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) { s.render(w, r, name, http.StatusOK, "") }
+func (s *Server) index(w http.ResponseWriter, r *http.Request, _ session) {
+	s.render(w, r, "index.html", http.StatusOK, nil)
 }
 
 // renderLogin shows the login page. problem is one of the "server" texts, or nothing.
-func (s *Server) renderLogin(w http.ResponseWriter, r *http.Request, status int, problem string) {
-	s.render(w, r, "login.html", status, problem)
+func (s *Server) renderLogin(w http.ResponseWriter, r *http.Request, status int, problem, code string) {
+	// With "no-referrer" a browser says that its own form comes from "null", as the form of any
+	// foreign page can say too. With this one it says where it comes from, and only to the panel.
+	w.Header().Set("Referrer-Policy", "same-origin")
+	s.render(w, r, "login.html", status, map[string]any{"Error": serverText(r, problem), "Code": code})
 }
 
-func (s *Server) render(w http.ResponseWriter, r *http.Request, name string, status int, problem string) {
+func (s *Server) render(w http.ResponseWriter, r *http.Request, name string, status int, more map[string]any) {
 	language := languageOf(r)
 	text := languages[language]
 	host := "ps4.local"
 	if name, err := s.hostname(); err == nil && name != "" {
 		host = strings.ToLower(name) + ".local"
 	}
+	values := map[string]any{"Lang": language, "Text": text.Page, "Script": text.Script, "Host": host, "User": s.shareUser}
+	maps.Copy(values, more)
 	var content bytes.Buffer
-	err := pages.ExecuteTemplate(&content, name, map[string]any{
-		"Lang": language, "Text": text.Page, "Script": text.Script, "Error": text.Server[problem], "Host": host, "User": s.shareUser,
-	})
+	err := pages.ExecuteTemplate(&content, name, values)
 	if err != nil {
 		log.Printf("page %s: %v", name, err)
 		http.Error(w, "The page could not be made.", http.StatusInternalServerError)

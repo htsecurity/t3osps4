@@ -7,7 +7,6 @@ import (
 	"log"
 	"math"
 	"net/http"
-	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -38,25 +37,25 @@ func leaveCode(t *testing.T, auth *Auth, content string) (wait func(seconds int6
 func TestTemporaryCodeOpensUntilItEnds(t *testing.T) {
 	auth, clock := newTestAuth(t, testCode)
 	wait := leaveCode(t, auth, temporaryLine(chatCode, 100+chatLife))
-	for _, code := range []string{chatCode, "ABCD EFGH jkmn", "abcdefghjkmn", chatCode, testCode} {
-		if got := auth.login(code); got != loginOK {
-			t.Errorf("login(%q) = %v, want loginOK", code, got)
+	for _, code := range []string{chatCode, "ABCD EFGH jkmn", "abcdefghjkmn", chatCode} {
+		if got := auth.login(code, home); got != loginTemporary {
+			t.Errorf("login(%q) = %v, want loginTemporary", code, got)
 		}
 	}
-	if got := auth.login("abcd-efgh-jkmp"); got != loginWrong {
+	if got := auth.login("abcd-efgh-jkmp", home); got != loginWrong {
 		t.Errorf("another code = %v, want loginWrong", got)
 	}
 	wait(chatLife - 1)
-	if got := auth.login(chatCode); got != loginOK {
-		t.Errorf("one second before the end = %v, want loginOK", got)
+	if got := auth.login(chatCode, home); got != loginTemporary {
+		t.Errorf("one second before the end = %v, want loginTemporary", got)
 	}
 	wait(1)
 	clock.advance(-24 * time.Hour) // the console got network and put its clock right
-	if got := auth.login(chatCode); got != loginWrong {
+	if got := auth.login(chatCode, home); got != loginWrong {
 		t.Errorf("at the end = %v, want loginWrong", got)
 	}
-	if got := auth.login(testCode); got != loginOK {
-		t.Errorf("the code of the house afterwards = %v, want loginOK", got)
+	if got := auth.login(testCode, home); got != loginHouse {
+		t.Errorf("the code of the house afterwards = %v, want loginHouse", got)
 	}
 }
 
@@ -65,13 +64,13 @@ func TestAClockThatJumpsDoesNotChangeTheEnd(t *testing.T) {
 		auth, clock := newTestAuth(t, testCode)
 		wait := leaveCode(t, auth, temporaryLine(chatCode, 100+chatLife))
 		clock.advance(jump)
-		if got := auth.login(chatCode); got != loginOK {
-			t.Errorf("just after a jump of %v = %v, want loginOK", jump, got)
+		if got := auth.login(chatCode, home); got != loginTemporary {
+			t.Errorf("just after a jump of %v = %v, want loginTemporary", jump, got)
 		}
 		for range 5 * 60 { // the five hours after its end, every minute
 			wait(60)
 			clock.advance(time.Minute)
-			if got := auth.login(chatCode); got == loginOK && *auth.temporary.uptime() >= 100+chatLife {
+			if got := auth.login(chatCode, home); got == loginTemporary && *auth.temporary.uptime() >= 100+chatLife {
 				t.Fatalf("after a jump of %v it opens again", jump)
 			}
 		}
@@ -100,7 +99,7 @@ func TestBrokenTemporaryFilesOpenNothing(t *testing.T) {
 		auth, _ := newTestAuth(t, testCode)
 		leaveCode(t, auth, content)
 		for _, code := range []string{chatCode, "", "-"} {
-			if got := auth.login(code); got != loginWrong {
+			if got := auth.login(code, home); got != loginWrong {
 				t.Errorf("%s: login(%q) = %v, want loginWrong", name, code, got)
 			}
 		}
@@ -120,13 +119,13 @@ func TestWithoutAFileOrAnUptimeThereIsNoTemporaryCode(t *testing.T) {
 		"unreadable":  {good.file, func() *int64 { return nil }},
 	} {
 		auth.temporary = broken
-		if got := auth.login(chatCode); got != loginWrong {
+		if got := auth.login(chatCode, home); got != loginWrong {
 			t.Errorf("%s: %v, want loginWrong", name, got)
 		}
 	}
 	auth.temporary = good
-	if got := auth.login(chatCode); got != loginOK {
-		t.Errorf("the good one = %v, want loginOK", got)
+	if got := auth.login(chatCode, home); got != loginTemporary {
+		t.Errorf("the good one = %v, want loginTemporary", got)
 	}
 }
 
@@ -134,34 +133,32 @@ func TestGuessingATemporaryCodeIsLimited(t *testing.T) {
 	auth, _ := newTestAuth(t, testCode)
 	leaveCode(t, auth, temporaryLine(chatCode, 160))
 	for range loginBurst {
-		if got := auth.login("wrong-code"); got != loginWrong {
+		if got := auth.login("wrong-code", home); got != loginWrong {
 			t.Fatalf("wrong code = %v", got)
 		}
 	}
-	if got := auth.login(chatCode); got != loginLimited {
+	if got := auth.login(chatCode, home); got != loginLimited {
 		t.Errorf("after too many tries = %v, want loginLimited", got)
 	}
 }
 
-func TestTemporaryCodeThroughTheLinkAndTheForm(t *testing.T) {
+func TestTheCodeOfTheHouseWorksWhileThereIsATemporaryOne(t *testing.T) {
+	auth, _ := newTestAuth(t, testCode)
+	leaveCode(t, auth, temporaryLine(chatCode, 160))
+	if got := auth.login(testCode, home); got != loginHouse {
+		t.Errorf("the code of the house = %v, want loginHouse", got)
+	}
+}
+
+func TestATemporaryCodeInTheFormUntilItEnds(t *testing.T) {
 	var logged bytes.Buffer
 	log.SetOutput(&logged)
 	defer log.SetOutput(os.Stderr)
 	p := newTestPanel(t)
 	wait := leaveCode(t, p.auth, temporaryLine(chatCode, 160))
-	form := map[string]string{"Content-Type": "application/x-www-form-urlencoded"}
-	for name, response := range map[string]*http.Response{
-		"link": p.send("GET", "/login?code="+chatCode, "", nil),
-		"form": p.send("POST", "/login", url.Values{"code": {"ABCD EFGH jkmn"}}.Encode(), form),
-	} {
-		cookies := response.Cookies()
-		p.want(name, response, http.StatusSeeOther)
-		if len(cookies) != 1 || cookies[0].Value != p.auth.cookieHash {
-			t.Errorf("%s: cookies = %v", name, cookies)
-		}
-	}
+	p.enter("ABCD EFGH jkmn")
 	wait(60)
-	late := p.send("GET", "/login?code="+chatCode, "", nil)
+	late := p.login(chatCode, nil)
 	p.want("late", late, http.StatusUnauthorized)
 	if len(late.Cookies()) != 0 {
 		t.Error("a code that is over got a cookie")

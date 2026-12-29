@@ -20,6 +20,9 @@ const NOTICE_MS = 12000;
 const CHECK_MS = 400;
 const CONFIRM_WITHIN_MS = 8000;
 
+const DEVICES_MS = 60000;
+const ORDERS_KEY = "ps4-panel-orders"; // welcome.js keeps it when this browser enters
+
 const JELLYFIN_PORT = 8096;
 const GB_DISK = 1e9; // as phones and disk boxes count
 const GB_MEMORY = 1024 ** 3;
@@ -39,6 +42,7 @@ let failures = 0;
 let lastAnswerAt = 0;
 let lastStatus = null;
 let watched = null; // the action under way, if any
+let devicesAt = 0; // when the list of devices was asked for
 let change = null; // the light or fan option that the console has not confirmed yet, if any
 
 // Requests
@@ -49,15 +53,16 @@ async function request(path, body) {
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
   try {
+    const headers = { "X-Panel-Orders": localStorage.getItem(ORDERS_KEY) ?? "" };
+    if (body) headers["Content-Type"] = "application/json";
     const response = await fetch(path, {
       method: body ? "POST" : "GET",
-      headers: body ? { "Content-Type": "application/json" } : {},
+      headers,
       body: body ? JSON.stringify(body) : undefined,
       signal: controller.signal,
     });
-    if (response.status === 401) {
-      location.replace("/login"); // the code changed, or the browser forgot the cookie
-    }
+    // The session is over, or the browser has only one of its two keys.
+    if (response.status === 401 || response.status === 403) location.replace("/login?again");
     const data = await response.json();
     if (!response.ok) throw new ServerError(data.error);
     return data;
@@ -85,7 +90,6 @@ function showStage(view, title, lead, { controls = false, wayBack = false, retry
   details.hidden = view !== "live";
   if (view !== "live") {
     dropChange();
-    hidePassword();
     byId("notice").hidden = true;
     document.querySelector("dialog[open]")?.close(); // its question no longer applies
   }
@@ -102,6 +106,7 @@ function showLive(status) {
   drawServices(status.services);
   drawHealth(status);
   drawSettings(status);
+  if (Date.now() - devicesAt > DEVICES_MS) loadDevices();
 }
 
 function showLost() {
@@ -359,56 +364,65 @@ async function sendAction(button) {
   }
 }
 
-// Password of the shared folder
+// Who is in
 
-const passwordField = byId("password");
-const passwordToggle = byId("password-toggle");
-const passwordCopy = byId("password-copy");
-const passwordMessage = byId("password-message");
-
-function hidePassword() {
-  passwordField.value = "";
-  passwordField.hidden = true;
-  passwordCopy.hidden = true;
-  setText(passwordToggle, text.showPassword);
-  setText(passwordMessage, "");
-}
-
-async function togglePassword() {
-  if (!passwordField.hidden) {
-    hidePassword();
-    return;
-  }
+async function loadDevices() {
+  devicesAt = Date.now();
   try {
-    const { code } = await request("/api/code", {});
-    passwordField.value = code;
-    passwordField.hidden = false;
-    passwordCopy.hidden = false;
-    setText(passwordToggle, text.hidePassword);
-    setText(passwordMessage, "");
+    const { sessions } = await request("/api/sessions");
+    byId("devices").replaceChildren(...sessions.map(deviceRow));
   } catch (error) {
-    console.debug("code:", error);
-    setText(passwordMessage, text.noAnswer);
+    console.debug("devices:", error); // the list stays as it was, and is asked for again later
   }
 }
 
-async function copyPassword() {
-  let copied = false;
+function deviceRow({ name, device, ends, temporary, current }) {
+  const row = document.createElement("li");
+  const [title, until, button] = ["strong", "span", "button"].map((tag) => row.appendChild(document.createElement(tag)));
+  const known = device || text.unknownDevice;
+  const date = new Date(ends * 1000).toLocaleString(language, { dateStyle: "medium", timeStyle: temporary ? "short" : undefined });
+  title.textContent = current ? fill(text.thisDevice, { device: known }) : known;
+  until.textContent = fill(temporary ? text.guestUntil : text.inUntil, { date });
+  button.type = "button";
+  button.className = "button button-small";
+  button.textContent = text.endOne;
+  button.setAttribute("aria-label", fill(text.endOneOf, { device: title.textContent }));
+  button.addEventListener("click", () => endSession(name, current));
+  return row;
+}
+
+async function endSession(name, current) {
+  const message = byId("devices-message");
   try {
-    if (navigator.clipboard) {
-      await navigator.clipboard.writeText(passwordField.value);
-      copied = true;
+    await request("/api/sessions/end", { session: name });
+    if (current) {
+      leave();
+      return;
     }
+    setText(message, text.ended);
   } catch (error) {
-    console.debug("clipboard:", error); // the old way below may still work
+    console.debug("end:", error);
+    setText(message, text.notEnded);
   }
-  if (!copied) {
-    // Browsers only offer navigator.clipboard over https, and this panel is plain http.
-    passwordField.focus();
-    passwordField.setSelectionRange(0, passwordField.value.length);
-    copied = document.execCommand("copy");
+  await loadDevices();
+}
+
+async function endEverySession() {
+  const problem = byId("confirm-everyone").querySelector(".problem");
+  problem.hidden = true;
+  try {
+    await request("/api/sessions/end-all", {});
+    leave();
+  } catch (error) {
+    console.debug("end all:", error);
+    problem.hidden = false;
+    problem.textContent = text.notEnded;
   }
-  setText(passwordMessage, copied ? text.copied : text.notCopied);
+}
+
+function leave() {
+  localStorage.removeItem(ORDERS_KEY);
+  location.replace("/login");
 }
 
 // Start
@@ -427,8 +441,7 @@ for (const button of document.querySelectorAll("[data-action]")) {
 for (const input of document.querySelectorAll(".option input")) {
   input.addEventListener("click", () => changeSetting(input));
 }
-passwordToggle.addEventListener("click", togglePassword);
-passwordCopy.addEventListener("click", copyPassword);
+byId("end-all").addEventListener("click", endEverySession);
 
 retryButton.addEventListener("click", () => {
   if (watched && !watched.gone) {
@@ -442,7 +455,6 @@ function wakeUp() {
   if (document.hidden) {
     clearTimeout(timer);
     turn += 1;
-    hidePassword();
     return;
   }
   if (!watched && Date.now() - lastAnswerAt > FRESH_FOR_MS) showLoading();

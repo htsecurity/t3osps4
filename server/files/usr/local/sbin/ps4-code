@@ -1,6 +1,7 @@
 #!/bin/bash
 # A code of ten minutes for the panel, to give in a chat instead of the code of the house (which
-# also opens the shared folder and never ends). Each one replaces the one before.
+# also opens the shared folder and never ends). Each one replaces the one before. The device that
+# enters with it stays in for 12 hours at most (panel/sessions.go).
 # The panel reads it from FILE (panel/temporary.go). It is tried on the panel before it is shown.
 set -euo pipefail
 ROOT=   # the tests put a folder here
@@ -8,6 +9,7 @@ ROOT=   # the tests put a folder here
 . /usr/local/lib/ps4-server/common.sh
 FILE=$ROOT/run/ps4-code/code
 MINUTES=10
+HOURS=12     # temporaryLife in panel/sessions.go
 LENGTH=12   # as many as the code of the house, for the same reason (ps4-house-code)
 ALPHABET=abcdefghjkmnpqrstuvwxyz23456789   # the one of ps4-house-code: nothing that looks alike
 PANEL=http://localhost
@@ -26,9 +28,10 @@ read -r uptime _ <"$ROOT/proc/uptime"   # not the time of day: this console's cl
 printf '%s %s\n' "$hash" $((${uptime%.*} + MINUTES * 60)) >"$FILE.new"
 mv "$FILE.new" "$FILE"
 
-answer=$(printf 'code=%s' "$code" | curl -s -m 10 -o /dev/null -w '%{http_code}' --data-binary @- "$PANEL/login") || true
+# "check" only asks: it opens no session.
+answer=$(printf 'check=yes&code=%s' "$code" | curl -s -m 10 -o /dev/null -w '%{http_code}' -H "Origin: $PANEL" --data-binary @- "$PANEL/login") || true
 case $answer in
-  303) ;;
+  204) ;;
   429) fail "The panel has received too many wrong codes in a row. Wait a minute and repeat the order." \
     "El panel ha recibido demasiados códigos malos seguidos. Espera un minuto y repite la orden." ;;
   *) fail "The panel does not accept the code (answer $answer). Check that it runs: systemctl status ps4-panel" \
@@ -38,7 +41,7 @@ esac
 ip=$(home_address)
 [ -n "$ip" ] || fail "The console has no network." "La consola no tiene red."
 shown=${code:0:4}-${code:4:4}-${code:8}
-say "Code:  $shown   (lasts $MINUTES minutes)" "Código:  $shown   (vale $MINUTES minutos)"
+say "Code:  $shown   (use it within $MINUTES minutes)" "Código:  $shown   (úsalo en $MINUTES minutos)"
 say "Link:  http://$ip/login?code=$shown" "Enlace:  http://$ip/login?code=$shown"
-say "It only opens on a phone or computer in the same network as the console. Each device asks for it once." \
-  "Se abre solo desde un móvil u ordenador conectado a la misma red que la consola. Cada aparato lo pide una vez."
+say "It only opens on a phone or computer in the same network as the console. That device stays in for $HOURS hours at most." \
+  "Se abre solo desde un móvil u ordenador conectado a la misma red que la consola. Ese aparato se queda dentro $HOURS horas como mucho."

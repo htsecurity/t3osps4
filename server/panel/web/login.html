@@ -9,6 +9,7 @@
   <title>{{.Text.loginTitle}}</title>
   <link rel="icon" href="/assets/icon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/assets/panel.css">
+  <script src="/assets/login.js"></script>
 </head>
 <body data-view="live">
   <div class="light" aria-hidden="true"></div>
@@ -17,7 +18,7 @@
     <p class="lead">{{.Text.loginLead}}</p>
     <form class="login" method="post" action="/login">
       <label for="code">{{.Text.code}}</label>
-      <input id="code" name="code" class="code-field" type="text" required maxlength="40"
+      <input id="code" name="code" class="code-field" type="text" required maxlength="40" value="{{.Code}}"
              autocomplete="current-password" autocapitalize="none" autocorrect="off" spellcheck="false"
              aria-describedby="code-help{{if .Error}} code-error{{end}}"{{if .Error}} aria-invalid="true" autofocus{{end}}>
       {{if .Error}}<p id="code-error" class="problem" role="alert">{{.Error}}</p>{{end}}

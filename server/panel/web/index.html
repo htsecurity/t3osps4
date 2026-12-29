@@ -74,16 +74,8 @@
                 <dd><code>{{.User}}</code></dd>
               </div>
               <div>
-                <dt id="password-label">{{.Text.password}}</dt>
-                <dd>
-                  <span id="password-hint">{{.Text.passwordHint}}</span>
-                  <input id="password" class="code-field" type="text" readonly aria-labelledby="password-label" hidden>
-                  <span class="password-buttons">
-                    <button id="password-toggle" class="button button-small" type="button">{{.Text.showPassword}}</button>
-                    <button id="password-copy" class="button button-small" type="button" hidden>{{.Text.copy}}</button>
-                  </span>
-                  <span id="password-message" class="hint" role="status"></span>
-                </dd>
+                <dt>{{.Text.password}}</dt>
+                <dd>{{.Text.passwordHint}}</dd>
               </div>
             </dl>
           </details>
@@ -131,6 +123,14 @@
         </div>
       </section>
 
+      <section class="devices" aria-labelledby="devices-title">
+        <h2 id="devices-title">{{.Text.devices}}</h2>
+        <p>{{.Text.devicesText}}</p>
+        <ul id="devices"></ul>
+        <p id="devices-message" class="hint" role="status"></p>
+        <button class="button-quiet" type="button" data-opens="confirm-everyone">{{.Text.endAll}}</button>
+      </section>
+
       <section class="upkeep" aria-labelledby="upkeep-title">
         <h2 id="upkeep-title">{{.Text.upkeep}}</h2>
         <p>{{.Text.upkeepText}}</p>
@@ -166,6 +166,16 @@
     <p class="problem" role="alert" hidden></p>
     <form method="dialog">
       <button class="button button-main" type="button" data-action="restart">{{.Text.restart}}</button>
+      <button class="button" autofocus>{{.Text.cancel}}</button>
+    </form>
+  </dialog>
+
+  <dialog id="confirm-everyone" aria-labelledby="confirm-everyone-title">
+    <h1 id="confirm-everyone-title">{{.Text.endAllAsk}}</h1>
+    <p>{{.Text.endAllWhat}}</p>
+    <p class="problem" role="alert" hidden></p>
+    <form method="dialog">
+      <button id="end-all" class="button button-main" type="button">{{.Text.endAll}}</button>
       <button class="button" autofocus>{{.Text.cancel}}</button>
     </form>
   </dialog>

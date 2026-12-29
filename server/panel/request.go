@@ -45,26 +45,32 @@ func (a Action) valid() bool {
 	return false
 }
 
-// writeRequest leaves the action in path with a rename, so the reader never sees half a word.
-func writeRequest(path string, action Action) (err error) {
+// writeRequest leaves the action in path. The root unit takes it from there.
+func writeRequest(path string, action Action) error {
 	if !action.valid() {
 		return errUnknownAction
 	}
-	temp, err := os.CreateTemp(filepath.Dir(path), ".request-*")
-	if err != nil {
+	if err := replaceFile(path, []byte(string(action)+"\n")); err != nil {
 		return fmt.Errorf("request file: %w", err)
+	}
+	return nil
+}
+
+// replaceFile writes with a rename, so nobody ever reads half a file, not even after a power cut.
+// Only the user of the panel can read it, and root.
+func replaceFile(path string, content []byte) (err error) {
+	temp, err := os.CreateTemp(filepath.Dir(path), "."+filepath.Base(path)+"-*")
+	if err != nil {
+		return err
 	}
 	defer func() {
 		if err != nil {
 			err = errors.Join(err, os.Remove(temp.Name()))
 		}
 	}()
-	_, writeErr := temp.WriteString(string(action) + "\n")
-	if err = errors.Join(writeErr, temp.Close()); err != nil {
-		return fmt.Errorf("request file: %w", err)
+	_, writeErr := temp.Write(content)
+	if err = errors.Join(writeErr, temp.Sync(), temp.Close()); err != nil {
+		return err
 	}
-	if err = os.Rename(temp.Name(), path); err != nil {
-		return fmt.Errorf("request file: %w", err)
-	}
-	return nil
+	return os.Rename(temp.Name(), path)
 }
