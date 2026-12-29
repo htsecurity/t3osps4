@@ -6,14 +6,14 @@ Checked on 29 December 2026. "Here" means that a copy is in this repository. Eve
 
 | What | Where | Licence | Whose |
 |---|---|---|---|
-| Parts of [t3os](https://github.com/pingdotgg/t3os) 0.0.8, commit `d40d76f` | `agents/files/` | MIT, [agents/LICENSE](agents/LICENSE) | Copyright (c) 2026 T3 Tools Inc. |
+| Parts of [t3os](https://github.com/pingdotgg/t3os) 0.0.8, commit `d40d76f` | `agents/` | MIT, [agents/LICENSE](agents/LICENSE) | Copyright (c) 2026 T3 Tools Inc. |
 | IBM Plex Sans Condensed Medium, the file that t3os 0.0.8 has | `agents/files/usr/local/share/fonts/t3os/` | SIL Open Font License 1.1, [the text next to it](agents/files/usr/local/share/fonts/t3os/OFL-IBMPlexSansCondensed.txt) | Copyright © 2017 IBM Corp., reserved font name "Plex" |
 
 What was changed in the t3os files, one by one: [agents/CHANGES.md](agents/CHANGES.md). The font is the same file as in t3os; its SHA-256 is `426350c298277f7f9d1a93956572799ca3d16e2d43e7f60eec8382bcd795ec30`.
 
 The MIT licence covers the code, not the names. T3 Tools has a [trademark policy](https://github.com/pingdotgg/t3code/blob/main/TRADEMARK.md) for its names and logos. None of its logos is here, and neither is the picture of t3os.
 
-The rest was written for this project, under the [MIT licence](LICENSE).
+In `agents/`, the guide, the settings of Codex and the look of Openbox are adapted from t3os too; that list says which lines. The rest of this repository was written for this project, under the [MIT licence](LICENSE).
 
 ## Downloaded by the installer
 
@@ -37,7 +37,7 @@ The configuration of Openbox is made on the console from the one in Ubuntu's pac
 | [Linux kernel for the PS4](https://gitlab.com/rmuxnet/linux) | GPL-2.0, as Linux | By rmuxnet, over the work of [many others](https://dionkill.github.io/ps4-linux-tutorial/ending). It carries firmware for the Wi-Fi with terms of its own, which I have not checked |
 | [Thebe](https://gitlab.com/gaycorp/thebe-initramfs) | GPL-3.0 or later | The start-up program. Mine is modified so that it does not open the console's disk for writing. That version is not here |
 | [WebKitty](https://github.com/ArabPixel/WebKitty) | AGPL-3.0 | The page that opens the console and starts Linux |
-| [Linux loader](https://github.com/ArabPixel/ps4-linux-loader) | None declared | For that reason it can only be linked |
+| [Linux loader](https://github.com/ArabPixel/ps4-linux-loader) | None declared for the whole; its kexec part is BSD, two clauses | For that reason it can only be linked |
 | [GoldHEN](https://github.com/GoldHEN/GoldHEN) | None declared in its repository | Only linked |
 
 ## On my console, but not here
@@ -51,4 +51,4 @@ The panel, the agents and the disk guard do not need it.
 
 ## Sony and the rest
 
-There is no code, firmware, key or image of Sony here. PlayStation and PS4 are trademarks of Sony Interactive Entertainment. Ubuntu is a trademark of Canonical. T3 Code and T3 Tools belong to T3 Tools. They are named here only to say what this works with.
+There is no code, firmware, key or image of Sony here. PlayStation and PS4 are trademarks of Sony Interactive Entertainment. Ubuntu is a trademark of Canonical. t3os, T3 Code and T3 Tools are names of T3 Tools. They are here only to say what this uses and works with, and so is the "t3os" inside the name of this project.

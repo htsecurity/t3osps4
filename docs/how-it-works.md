@@ -7,11 +7,11 @@ phone ──T3 Connect──> T3 Code ──> Claude Code, Codex ──> private
 phone ──http, port 80──> ps4-panel ──one word──> ps4-request ──> systemd       server/
                                                             └──> light, fan
 other computers ──SMB──> shared folder                                         server/
-every disk that does not hold this Linux: read-only                            disk-guard/
+every disk that does not hold this Linux, except USB sticks: read-only         disk-guard/
 Ubuntu 26.04 and a kernel for the PS4                                          not here
 ```
 
-"On my console" below means the private installation that this comes from. This version has not run on a console yet.
+"On my console" below means the private installation that the panel, the agents' screens and the speed settings come from. The installer and the disk guard are new. None of it has run on a console in this form yet.
 
 ## The installer
 
@@ -36,7 +36,9 @@ The speed settings keep their own notes, in `/var/lib/ps4-tuning`.
 | A partition of the console's disk | The other partitions, by their names. The disk as a whole has to stay writable, and the guard says so |
 | It cannot tell | Nothing, and it says why |
 
-USB sticks that say that they are removable stay writable. So do the disks that you name in `PS4_WRITABLE_DISKS`.
+USB sticks that say that they are removable stay writable. So do the disks that you name in `PS4_WRITABLE_DISKS`, but a disk of a PlayStation in that list stays locked, and the guard says so.
+
+The guard leaves one word about how it ended: `locked`, `partial` or `unknown`. If it is not `locked`, or there is no word because the guard could not finish, the TV and `ps4-status` say it.
 
 The lock is a flag in memory. Nothing is written to the disks, and it is gone when Linux closes. If a lock ever made Linux itself read-only, the guard opens that disk again.
 
@@ -48,7 +50,9 @@ A web server written in Go, with no libraries from outside. Its page asks for th
 
 **It cannot do anything by itself.** To change something it leaves one word in a file, such as `light-off` or `poweroff`. systemd sees the file and starts `ps4-request`, as root, which knows eleven words and refuses the rest.
 
-**Codes.** The console makes a code of twelve characters for the house. It opens the panel and the shared folder, and the TV shows it with a QR. `sudo ps4-code` makes another one that lasts ten minutes, to give in a chat, so that you can ask an agent for it without walking to the TV. It is tried on the panel before it is shown. Its end is counted in seconds since the start, because the clock of the console jumps when it gets network. What a ten-minute code really gives today: [SECURITY.md](../SECURITY.md#not-fixed-yet).
+**Codes.** The console makes a code of twelve characters for the house. It opens the panel and the shared folder, and the TV shows it with a QR. `sudo ps4-code` makes another one that lasts ten minutes, to give in a chat, so that you can ask an agent for it without walking to the TV. It is tried on the panel before it is shown. Its end is counted in seconds since the start, because the clock of the console jumps when it gets network.
+
+**Sessions.** Each device that enters gets a random session of its own. With the code of the house it lasts a year at most, and it survives a restart: the panel keeps the hash of each one in `/var/lib/private/ps4-panel`. With a ten-minute code it lasts 12 hours at most, it is only in memory, and it ends when the panel starts again. The page shows who is in, and can log out one or all. If a browser forgets the page's own key, it asks for the code again. More: [SECURITY.md](../SECURITY.md#who-can-get-into-the-panel).
 
 **Light.** The kernel driver offers one file for each colour. To turn the light off, the program writes 255 and then 0 to the same colour; a 0 alone does nothing. The driver cannot say what the light shows, so the panel remembers what you chose. On my console the light goes off; I checked it by eye.
 
@@ -68,10 +72,13 @@ On my console, with the eight cores busy, Normal reached 70 °C and Maximum went
 
 ## The agents
 
+**With this part, an agent that works in a sandbox can leave it.** [Why](../SECURITY.md#what-stays-open-on-purpose).
+
 Parts of t3os 0.0.8. The differences are listed one by one in [agents/CHANGES.md](../agents/CHANGES.md).
 
 - A service gives each agent session a virtual screen of its own, with its own mouse and keyboard, so two agents do not get in each other's way. The screen waits for 30 minutes after the session ends. Each one can use up to 3 GB of memory.
-- The agents get tools to see that screen and use it. You can watch it over SSH with a VNC viewer; the tool gives you the command.
+- The agents get tools to see that screen and use it. Codex may look without asking, and asks before it acts, unless its session has full access. Each screen has an X11 key of its own.
+- You can watch it over SSH with a VNC viewer; the tool gives you the command.
 - Claude Code, Codex and Google Chrome are installed for the whole system. The first two update themselves each hour.
 - Both agents read [a guide](../agents/AGENTS.md.in) written for this machine: never restart it, never write to other disks, how slow it is.
 
@@ -85,4 +92,4 @@ Three steps that you can undo one by one: less data waiting to be written, more 
 
 ## Tests
 
-`make test` runs what can run on any computer. It uses invented disks, folders and commands. `make lint` checks the code. `make test-kernel` tries the guard on a real Linux kernel; it needs root and makes its own small disks. The CI of the repository also installs and removes the panel on a machine that is thrown away. It has not run yet, because nothing was published before.
+`make test` runs what can run on any computer. It uses invented disks, folders and commands. `make lint` checks the code. `make test-kernel` tries the guard on a real Linux kernel, and that another account cannot open the screen of an agent; it needs root, and makes its own small disks and screen. The CI of the repository also installs and removes the panel on a machine that is thrown away. It has not run yet, because nothing was published before.

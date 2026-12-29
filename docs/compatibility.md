@@ -9,7 +9,7 @@ One console. The first column is my private installation, which this repository 
 | | My console | This version |
 |---|---|---|
 | Firmware | 12.00 | not run |
-| Model | CUH number not written down yet. It is not a Pro | not run |
+| Model | Not a Pro. I have not noted its CUH number | not run |
 | Southbridge | Belize | not run |
 | Disk | 1 TB hard disk, with Linux in a file inside | not run |
 | Kernel | [7.3.4, "Server"](https://gitlab.com/rmuxnet/linux/-/releases/v7.3.4) | not run |
@@ -21,13 +21,26 @@ One console. The first column is my private installation, which this repository 
 
 What I have seen work there: the light off, the fan targets, the panel from the phone, going back to PlayStation, the agents' screens, and T3 Code from outside the house.
 
+## What mine is made of
+
+These are the public pieces under my installation. This is a list, not a recipe: the [guide](https://dionkill.github.io/ps4-linux-tutorial/distrodiy) explains how to bring a system of your own, and says that it is for advanced users.
+
+| Piece | Which one |
+|---|---|
+| System | [Ubuntu Base](https://cdimage.ubuntu.com/ubuntu-base/releases/26.04/release/) 26.04.1, for amd64: Ubuntu without a kernel or a desktop |
+| Kernel | [7.3.4, "Server"](https://gitlab.com/rmuxnet/linux/-/releases/v7.3.4), by rmuxnet |
+| Start-up program | [Thebe](https://gitlab.com/gaycorp/thebe-initramfs). Mine is modified for the internal disk, and that version is not here |
+| Loader | the "512 MB" one that [WebKitty](https://github.com/ArabPixel/WebKitty) offers |
+
+With Linux on a USB drive, nothing of [my internal disk](internal-disk.md) is needed.
+
 ## What the installer asks for
 
 - Ubuntu 26.04 on an x86-64 processor, with systemd.
 - Something that only a PS4 kernel has: the folder `/sys/firmware/ps4`, a light called `ps4:*`, or Sony's own chips.
 - For the light and the fan, a kernel with those drivers. Without them the rest of the panel works, and it says that they cannot be read.
 
-Other distributions are refused. `--force-test` goes on anyway, and then you are the test.
+Other distributions are refused, because the names of the packages, services and files are Ubuntu 26.04's, and I have tried no other. `--force-test` goes on anyway, and then you are the test.
 
 ## Firmware
 

@@ -2,34 +2,36 @@
 
 This is version 0.1 of a hobby project for a home network. It gives coding agents a machine of their own, on top of a jailbroken console. Do not put it on the open internet, do not open a port of your router to it, and do not keep on it anything that you cannot lose or that others must not read.
 
-## Not fixed yet
+## What stays open on purpose
 
-A review of this code found these. None is fixed in this version.
+**With the `agents` part, an agent that works in a sandbox can leave it, and do anything that your user can do.** If your user uses `sudo` without a password, that is everything.
 
-**Panel**
+The service that makes the screens starts programs outside the sandbox of the session that asks, and its socket is in `/tmp`, where a sandboxed Codex can reach it. t3os is made for a PC that only its owner uses, where this is a choice. Here strangers install it, so I count it as a problem. I did not find a good way to close it in this version: an agent that can use its screen can also open the terminal in the menu of that screen. So this part is never installed unless you ask for it, and the installer explains this and waits for a "yes".
 
-1. **A ten-minute code gives a session of one year.** Only the code ends. Whoever enters with it has the same access as you.
-2. **That session can read the code of the house.** The page has a button for it, and the same code opens the shared folder. So a ten-minute code can become a permanent one. A stolen cookie can do the same.
-3. **You cannot end one session.** The cookie is derived from the code of the house, and it is the same for every device. The only way out is a new code for everybody ([how](#changing-the-code-of-the-house)).
-4. **Anybody on your network can keep you from logging in.** After eight wrong codes in a row, the panel takes one more every ten seconds, and the limit is the same for everyone. Devices that are already in are not affected.
-5. **The cookie also travels to the other services of the console.** Browsers do not separate cookies by port, so T3 Code or Jellyfin on the same address receive it too. Orders to the panel also need the exact `Origin` of its page, which stops another web page, but not a program that has the cookie.
+If that is too much for you, install only `guard` and `panel`.
 
-**Agents**
+## Who can get into the panel
 
-6. **With this part, an agent in a sandbox can leave it.** The service that makes the screens starts programs outside the sandbox of the session that asks, and its socket is in `/tmp`, where a sandboxed Codex can reach it.
-7. **Codex can use the desktop tools without asking you**: open programs and web pages, type, and move the mouse, on its own screen. The installer writes that into `~/.codex/config.toml`. Claude Code gets the same tools without that permission.
-8. **The screens have no X11 key of their own.** Another account of the same Linux may be able to open them without a password.
-9. **If Tailscale is installed and your user can manage it, each agent screen is shared with your whole tailnet** as soon as it opens, behind a VNC password of eight characters. There is no setting to turn it off yet.
+| Code | Where it comes from | What it gives |
+|---|---|---|
+| The code of the house | The TV | This device stays in for a year at most. The same code opens the shared folder |
+| A ten-minute code | `sudo ps4-code` | It has to be used within ten minutes. That device then stays in for 12 hours at most, or until the panel starts again |
 
-**Tuning**
+- **A guest can do almost everything that you can**: light, fan, restart the services, turn off. A guest cannot see the code of the house, and in the list of devices sees only their own.
+- **The panel never shows the code of the house.** It is on the TV, and nowhere on the page.
+- **You can log out one device, or all of them**, in "Who is in". Each one has a random session of its own, and the console keeps only its hash. A new code for the house also ends all of them.
+- **Wrong codes are limited for each address of the network**: eight in a row, and then one every ten seconds. Somebody who tries codes does not lock you out from your own phone. Behind it there is a much larger limit for everybody, so many devices together could still do it for a while.
+- **An order needs more than the cookie.** Browsers do not separate cookies by port, so T3 Code or Jellyfin on the same address receive it too. For that reason an order also needs a second key, which the page keeps apart and sends in a header of its own, and the exact origin of the page.
 
-10. **`tuning/measure.sh` works as root in a folder that belongs to your user.** A program of that user could take advantage of it while it measures. Do not measure while agents are working.
+## What the agents may do
 
-If any of these is too much for you, install only `guard`, or wait.
+- **Codex can look at its own screen without asking you**: a screenshot, the list of windows, and waiting. To open programs and web pages, to type or to use the mouse, it follows the approvals that you chose for that session. With full access it asks for nothing. If you answer "always" to one of those questions, Codex remembers it. Claude Code asks as it always does.
+- **Each screen has an X11 key of its own**, new each time, in a file that only your user can read. Without it, another account of the same Linux cannot open the screen. The test of this with a real screen (`make test-kernel`) has not been run yet.
+- **The screens are not shared with Tailscale** unless you put `PS4_SHARE_SCREENS=yes` in the settings. With it, every device in your tailnet can reach them, behind a VNC password of eight characters.
 
 ## What comes open, and why
 
-- **The panel is not encrypted.** It is plain http on port 80. Anybody who can listen to your network can read the code, the cookie and everything else.
+- **The panel is not encrypted.** It is plain http on port 80. Anybody who can listen to your network can read the code, the cookie, the key for the orders and everything else, and then use them. None of the above helps against that. It is for a home network that you trust, and never for the open internet.
 - **The code of the house is on the TV**, as text and as a QR code. Whoever sees the screen, or a photograph of it, can enter. Do not publish photos of it.
 - **Your user can read the code of the house**, because the TV menu works as that user. So can the agents. Their guide tells them not to; nothing stops them.
 - **The agents work as your user.** They can read its files, its SSH keys and its sessions, and they can use `sudo` if it asks for no password. Their guide has rules (do not restart, do not write to other disks, do not show secrets). Rules in a text file are not a barrier.
@@ -40,11 +42,12 @@ If any of these is too much for you, install only `guard`, or wait.
 
 ## What the disk guard is, and what it is not
 
-It asks the kernel to refuse writes to every disk that does not hold this Linux. It is there so that a wrong command, yours or an agent's, fails instead of erasing the PlayStation's disk.
+It asks the kernel to refuse writes to every disk that does not hold this Linux, except removable USB sticks and the disks that you name in `PS4_WRITABLE_DISKS`. The console's own disk is refused in that list. It is there so that a wrong command, yours or an agent's, fails instead of erasing the PlayStation's disk.
 
 - It does not stop root. Whoever has `sudo` can clear the flag with one command.
 - If it cannot tell which disk holds the running system, it locks nothing and says so.
-- If Linux is in a file or a partition of the console's own disk, a part of that disk may have to stay writable. It says which. A mistake there can still damage the disk.
+- If Linux is in a file or a partition of the console's own disk, a part of that disk may have to stay writable. It says which. With the guide's internal method, that part is the one with the games. A mistake there can still damage them.
+- If it could not finish, the TV and `ps4-status` say so.
 - It has been tested with invented disks. Its tests against a real kernel exist (`make test-kernel`) and nobody has run them yet.
 
 `sudo ps4-disk-guard plan` says what it does with your disks. How it decides: [docs/how-it-works.md](docs/how-it-works.md#the-disk-guard).
@@ -53,9 +56,9 @@ It asks the kernel to refuse writes to every disk that does not hold this Linux.
 
 - It runs without privileges, as a user that systemd makes for it, and it cannot run commands. It leaves one word in a file, and a small program of root does it only if the word is on its list.
 - Codes are compared in constant time, and have twelve characters.
-- Orders that change something need the exact origin of the page. The panel answers only to the console's address or name, which stops DNS rebinding.
+- The panel answers only to the console's address or name, which stops DNS rebinding.
 - It loads nothing from other sites.
-- It does not log the address of the page, which can have the code from the QR. After entering, the browser goes to an address without it.
+- The code of the QR arrives in the address of the page. It only fills in the form, no log gets it, and the page takes it out of the address at once.
 
 ## Changing the code of the house
 
@@ -71,6 +74,6 @@ The TV shows the new one. An agent that knew the old one can no longer use it, b
 
 ## Reporting a problem
 
-Use **Report a vulnerability** in the Security tab of the repository, not a public issue. If the problem is in t3os, T3 Code, the kernel or the loader, tell its own project, unless it only happens because of what is here.
+Use **Report a vulnerability** in the Security tab of the repository, not a public issue. Tell me first, also when it looks like a t3os problem. I will pass it on if it also happens with the official t3os on a PC.
 
 Never send your code, a photo of the TV with the QR, or anything from `/sys/firmware/ps4`.

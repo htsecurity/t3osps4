@@ -45,4 +45,4 @@ It is also the part that opens a disk that the manufacturer encrypted. If it is 
 
 ## What this repository does about that disk
 
-It protects it. The [disk guard](how-it-works.md#the-disk-guard) makes it read-only, and tells you if some part has to stay writable. With the guide's internal method, that is the case. Linux is in a file inside the PlayStation's file system, so that file system, already decrypted, stays open for writing. A mistake there can still damage the games.
+It depends on where Linux is. If it is on a USB drive, or inside a map like mine, the [disk guard](how-it-works.md#the-disk-guard) makes the whole disk read-only. If a part of it has to stay writable, the guard tells you which. With the guide's internal method, that is the case. Linux is in a file inside the PlayStation's file system, so that file system, already decrypted, stays open for writing. A mistake there can still damage the games.

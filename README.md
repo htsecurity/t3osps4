@@ -2,28 +2,25 @@
 
 This turns a PS4 that already runs Linux into a small home server for coding agents. T3 Code and Claude Code run on the console, and I use them from my phone.
 
-**Unofficial.** Not affiliated with, endorsed by or maintained by T3 Tools or Sony. It uses parts of [t3os](https://github.com/pingdotgg/t3os) on Ubuntu. It is not t3os.
+**Unofficial.** Not affiliated with, endorsed by or maintained by T3 Tools or Sony. It uses parts of [t3os](https://github.com/pingdotgg/t3os) on Ubuntu. It is not t3os. Problems with this go here, not to T3 Tools.
 
 **You need a PS4 that already boots Ubuntu 26.04.** This repository does not jailbreak the console and does not start Linux on it.
 
 *[En español](README.es.md)*
 
-<!-- MISSING: THE FILM GOES HERE. -->
-
 ## What is real
 
 - On my console, one PS4: Ubuntu 26.04, T3 Code 0.1.18 and Claude Code, linked once and then used from the phone, at home and away. The light bar goes off from the phone. I looked at it, and it is off.
 - The agents run on the PS4. The AI models do not: they run in the cloud, with your own account.
-- The code here is that setup, cleaned, renamed and translated. **This version has not run on a PS4 yet.** Its tests pass on a Mac with invented disks and folders.
-- It is version 0.1, with [open security problems](SECURITY.md#not-fixed-yet) that I list and have not fixed.
-
-<!-- MISSING: A REAL PHOTOGRAPH OF THE CONSOLE GOES HERE. -->
+- The panel, the agents' screens and the speed settings come from that setup, cleaned, renamed and translated. The installer and the disk guard are new. **None of it has run on a PS4 in this form yet.** Its tests pass on a Mac with invented disks and folders.
+- The film shows my own console. The statistics page, the desktop and Blender with the PS4's graphics are not in this repository.
+- It is version 0.1. One security problem [stays open on purpose](SECURITY.md#what-stays-open-on-purpose): with the `agents` part, an agent that works in a sandbox can leave it. That is why the installer asks before it installs that part.
 
 ## What you get
 
 | Part | What it does |
 |---|---|
-| `guard` | Makes every disk that does not hold this Linux read-only, so that a wrong `dd` or `mkfs` fails. It stops accidents, not root |
+| `guard` | Makes every disk that does not hold this Linux read-only, except removable USB sticks, so that a wrong `dd` or `mkfs` fails. It stops accidents, not root. If Linux is in a file on the PlayStation's own disk (the guide's internal method), the games' partition stays writable. Not tried on a real disk yet |
 | `panel` | A web page for the phone: light off or in four colours, fan, disk space, memory, temperature, restart the services, turn off, back to PlayStation. Also a menu with a QR code on the TV, and a shared folder. English and Spanish |
 | `agents` | From t3os: a private screen for each agent session, and tools to use it. Also Google Chrome, Claude Code and Codex; the last two update themselves each hour |
 | `tuning` | Memory and priority settings, with [what they did on my console](tuning/README.md). They may gain nothing on yours |
@@ -32,9 +29,10 @@ Each part can be installed and removed on its own, except that `agents` always b
 
 ## Before you start
 
-1. **A PS4 that can be jailbroken.** The [community guide](https://dionkill.github.io/ps4-linux-tutorial/) covers firmware 5.05 to 14.02. Newer versions got public jailbreaks this week (December 2026). [Check the list](docs/compatibility.md#firmware) before you buy, and do not update the console.
-2. **Linux on it, and it has to be Ubuntu 26.04.** The guide covers the kernel, the start-up and other distributions. It has no Ubuntu ready to use, and its page about [bringing your own](https://dionkill.github.io/ps4-linux-tutorial/distrodiy) says that it is for advanced users. This is the hard part, and it is not solved here.
+1. **A PS4 that can be jailbroken.** The [community guide](https://dionkill.github.io/ps4-linux-tutorial/) covers firmware 5.05 to 14.02. 14.04 and 14.05 got public jailbreaks in December 2026, and 14.05 is only days old. [Check the list](docs/compatibility.md#firmware) before you buy, and do not update the console.
+2. **Linux on it, and it has to be Ubuntu 26.04.** The guide covers the kernel, the start-up and other distributions. It has no Ubuntu ready to use, and its page about [bringing your own](https://dionkill.github.io/ps4-linux-tutorial/distrodiy) says that it is for advanced users. This is the hard part, and it is not solved here. The public pieces that I used: [what mine is made of](docs/compatibility.md#what-mine-is-made-of).
 3. **A keyboard**, a network, and an account on that Ubuntu with `sudo`.
+4. **An account or a subscription for the agent**, such as Claude Code. It is not in the prices below.
 
 Copy your saved games somewhere else first.
 
@@ -48,16 +46,22 @@ cd t3osps4
 cp config.example config        # your user, language, keyboard. Optional if your user is called ps4
 ./install.sh plan               # every file, package and service. Changes nothing
 sudo ./install.sh install guard panel
-sudo ps4-code                   # a code and a link for the phone. They last ten minutes
+sudo ps4-code                   # a code and a link. Use it within ten minutes; that phone then stays in for up to 12 hours
 ```
 
-If you want the agents' screens, read [SECURITY.md](SECURITY.md) and then:
+If Linux is in a file on a disk, `plan` needs `sudo` too: only root can see which disk that file is on.
+
+The `agents` part installs Claude Code, Codex and Google Chrome, and gives each agent a screen of its own. **With it, an agent that works in a sandbox can leave it**, so the installer asks for a "yes" first. Read [SECURITY.md](SECURITY.md) and then:
 
 ```bash
 sudo ./install.sh install agents
 ```
 
-T3 Code is not installed by this. Follow [its own instructions](https://github.com/pingdotgg/t3code/blob/main/docs/user/install.md) and then [T3 Connect](https://github.com/pingdotgg/t3code/blob/main/docs/user/remote-access.md) to use it from the phone.
+Without that part, install [Claude Code](https://code.claude.com/docs/en/overview) yourself: T3 Code needs an agent. Then, in both cases:
+
+1. Sign in to the agent on the console: run `claude` and follow what it says.
+2. Install T3 Code, which does not come with this: [its instructions](https://github.com/pingdotgg/t3code/blob/main/docs/user/install.md).
+3. Link it with [T3 Connect](https://github.com/pingdotgg/t3code/blob/main/docs/user/remote-access.md), to use it from the phone.
 
 To undo a part: `sudo ./install.sh remove panel`. The files that were there before come back. Ubuntu's packages, Chrome, Claude Code, Codex and your own files stay.
 
@@ -81,7 +85,7 @@ Cheap to buy, or free if you own one. Not cheap to run.
 | Used PS4, 500 GB, USA | $104.75 | [PriceCharting](https://web.archive.org/web/20261107030926/https://www.pricecharting.com/console/playstation-4), console alone, copy of 7 November 2026 |
 | Raspberry Pi 5, 8 GB, new, board only | $175 | [PCWorld](https://pcworld.com/article/3275871/ouch-the-raspberry-pi-5-just-hit-an-eye-watering-385.html), 3 November 2026 |
 
-To be fair to the Raspberry Pi: it needs no jailbreak, and it starts by itself after a power cut.
+To be fair to the Raspberry Pi: it needs no jailbreak, it starts by itself after a power cut, and it very likely uses much less electricity; I have not compared them.
 
 [Sony measured](https://www.playstation.com/en-gb/legal/ecodesign/) between 40 and 84 W on the PlayStation's home menu, depending on the model. If Linux used the same, that would be 29 to 60 kWh a month. That sum is mine, and so is the "if": **I have not measured my console, and I have found no measurement of a PS4 under Linux.** It could be more, because [this kernel](https://gitlab.com/rmuxnet/linux) keeps the graphics chip at its top speed when idle. The table by model is in [compatibility](docs/compatibility.md#power).
 
@@ -96,4 +100,4 @@ To be fair to the Raspberry Pi: it needs no jailbreak, and it starts by itself a
 
 This stands on other people's work: [t3os](https://github.com/pingdotgg/t3os) and [T3 Code](https://github.com/pingdotgg/t3code) by T3 Tools, the [guide](https://github.com/DionKill/ps4-linux-tutorial) by DionKill, the [kernel](https://gitlab.com/rmuxnet/linux) by rmuxnet and [everyone before](https://dionkill.github.io/ps4-linux-tutorial/ending), [Thebe](https://gitlab.com/gaycorp/thebe-initramfs), [WebKitty](https://github.com/ArabPixel/WebKitty) and [GoldHEN](https://github.com/GoldHEN/GoldHEN). What is copied here and what is only linked, with licences: [THIRD_PARTY.md](THIRD_PARTY.md).
 
-My own code is under the [MIT licence](LICENSE).
+This project's own code is under the [MIT licence](LICENSE). Written with Claude Code.
