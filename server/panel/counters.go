@@ -83,8 +83,9 @@ func readNetwork(folder string) map[string]traffic {
 	return all
 }
 
-// readDiskTraffic follows "/" to the disk, the partition or the map of blocks that holds it. A file
-// system that spreads over several disks has none of its own, and then this is nil.
+// readDiskTraffic follows "/" to the disk, the partition or the map of blocks that holds it. For
+// btrfs, also on one disk, and for a file system that spreads over several, the kernel gives a number
+// that is of no disk. Then this is nil.
 func readDiskTraffic(mounts, blocks string) *traffic {
 	raw, err := os.ReadFile(mounts)
 	if err != nil {

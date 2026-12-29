@@ -79,12 +79,12 @@ On my console, with the eight cores busy, Normal reached 70 °C and Maximum went
 | Temperature | The hottest sensor, as in the first page |
 | Memory and swap | `/proc/meminfo` |
 | Network | The bytes of the real connections, cable and Wi-Fi. Not the ones of containers, nor Tailscale's own, which travel inside |
-| Disk | What is read and written on the disk that holds this Linux. If its file system spreads over several, "Not available" |
+| Disk | What is read and written on the disk that holds this Linux. If its file system is btrfs, or spreads over several disks, "Not available" |
 | Programs | The name and the numbers of each process. Processes with the same name are added up. Only while somebody looks at the page, because it is what costs the most |
 
 The kernel of the PS4 has no file that says how busy the graphics chip is. So the panel does what [radeontop](https://github.com/clbr/radeontop) does: it reads a register of the chip, `GRBM_STATUS`, 50 times each second, and counts how many times it says that it was working. That means time, not effort: a light job and a heavy one can both say 100 %. **It does not include the part of the chip that encodes and decodes video**, nor how fast the chip runs. "Kept for the graphics" is the memory reserved for the chip, and the chip can use more of the rest.
 
-What cannot be read says "Not available", and its line breaks. No gap is filled in. The times are counted since the panel started, because the clock of the console jumps when it gets network. **There are no watts**: the console has no sensor for that.
+What cannot be read says "Not available", and its line breaks. For the graphics, `journalctl -u ps4-panel | grep graphics` says why. No gap is filled in. The times are counted since the panel started, because the clock of the console jumps when it gets network. **There are no watts**: the console has no sensor for that.
 
 What it costs has not been measured on a PS4. On a Mac with an Apple processor, with an invented console of 26 processes, the panel used about 1 % of one core with nobody looking and a little more with the page open. A PS4 is much slower. To see it on yours: `systemctl show ps4-panel -p CPUUsageNSec`, twice, a minute apart.
 

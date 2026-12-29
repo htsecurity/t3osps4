@@ -129,7 +129,7 @@ func TestTheDiskIsTheOneOfThisLinux(t *testing.T) {
 		"a partition":        {mount("8:1", "/boot") + mount("8:2", "/"), "8:2", stat, &traffic{8 * 512, 16 * 512}},
 		"a map of blocks":    {mount("254:0", "/"), "254:0", stat, &traffic{8 * 512, 16 * 512}},
 		"a later mount":      {mount("0:2", "/") + mount("8:2", "/"), "8:2", stat, &traffic{8 * 512, 16 * 512}},
-		"several disks":      {mount("0:28", "/"), "8:2", stat, nil},
+		"btrfs or several":   {mount("0:28", "/"), "8:2", stat, nil},
 		"nothing mounted":    {"", "8:2", stat, nil},
 		"a short line":       {"28 1 8:2\n", "8:2", stat, nil},
 		"numbers are broken": {mount("8:2", "/"), "8:2", "10 0 x 0 5 0 16 0\n", nil},
