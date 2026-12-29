@@ -20,6 +20,7 @@
 .board h2 { font-size: 1.1875rem; font-weight: 600; }
 .board > header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 0.9rem; }
 .board h1 { font-size: 1.75rem; letter-spacing: -0.02em; }
+.board > header .hint { flex-basis: 100%; } /* always its own line: a longer time does not move the page */
 
 .way-home { display: flex; align-items: center; gap: 0.5rem; width: 100%; min-height: 2.875rem; font-weight: 600; text-underline-offset: 0.35em; }
 .way-home::before {
@@ -55,6 +56,7 @@
 .reading > .figure { grid-area: figure; }
 .reading .chart { grid-area: chart; }
 .reading .axis { grid-area: axis; }
+.reading [data-level="good"] { color: var(--ink); font-weight: 600; }
 .reading [data-level="low"] { color: var(--low); font-weight: 600; }
 .reading [data-level="bad"] { color: var(--bad); font-weight: 600; }
 
@@ -77,6 +79,7 @@
 /* Charts. The arrows of the keyboard move the mark, as a finger does */
 
 .chart { position: relative; height: 5rem; margin-top: 0.4rem; touch-action: pan-y; }
+.legend + .chart { margin-top: 1.1rem; } /* no big number with air under it: room for the top of the scale */
 .chart svg { display: block; width: 100%; height: 100%; overflow: visible; }
 .chart line { stroke: var(--line-soft); }
 .chart .mark { stroke: var(--ink-soft); }
@@ -88,10 +91,8 @@
 .chart .dot[data-second] { fill: var(--second); }
 .chart-top {
   position: absolute;
-  top: 0;
-  left: 0;
-  padding: 0.1rem 0.35rem 0.1rem 0;
-  background: var(--surface, var(--wall));
+  right: 0;
+  bottom: 100%; /* over the chart and not in it: on the line it would look like a gap */
   color: var(--ink-soft);
   font-size: 0.8125rem;
   line-height: 1.2;
@@ -146,6 +147,7 @@
 }
 @media (max-width: 18rem) {
   :root { --figure: min(4.5rem, 34vw); }
+  .chart { margin-top: 1.1rem; }
   .reading { grid-template: "name" auto "note" auto "figure" auto "chart" auto "axis" auto / minmax(0, 1fr); }
 }
 

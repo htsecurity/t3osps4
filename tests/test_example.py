@@ -30,6 +30,35 @@ FULL_CHARTS = """{
     };
 }"""
 
+# Numbers as wide as they get, and an uptime that is short enough to fit beside the title.
+FULL_NUMBERS = """{
+    const real = window.fetch;
+    const most = { cpu: 100, gpu: 100, temperature: 88, memory: 88, down: 88.8e6, up: 88.8e6, read: 88.8e6, write: 88.8e6 };
+    window.fetch = async (...question) => {
+        const stats = await (await real(...question)).json();
+        const history = stats.history.map((point) => ({ ...point, ...most }));
+        return Response.json({ ...stats, history, now: { ...stats.now, ...most }, uptime_seconds: 5 * 3600 });
+    };
+}"""
+# The charts whose top of the scale is on the chart, or on the letters of a text. A line of text has air over and under them.
+COVERED = """[...document.querySelectorAll(".chart-top")].filter((top) => {
+    const label = top.getBoundingClientRect();
+    if (label.bottom > top.parentElement.getBoundingClientRect().top + 0.5) return true;
+    const texts = document.createTreeWalker(document.querySelector("main"), NodeFilter.SHOW_TEXT);
+    while (texts.nextNode()) {
+        const text = texts.currentNode;
+        if (!text.data.trim() || top.contains(text)) continue;
+        const range = document.createRange();
+        range.selectNodeContents(text);
+        const half = 0.4 * parseFloat(getComputedStyle(text.parentElement).fontSize);
+        for (const { left, right, top: over, bottom: under } of range.getClientRects()) {
+            const middle = (over + under) / 2;
+            if (left < label.right && right > label.left && middle - half < label.bottom && middle + half > label.top) return true;
+        }
+    }
+    return false;
+}).map((top) => top.parentElement.dataset.chart)"""
+
 
 def middle(phone, element):
     return phone.value(f"(({{ x, y, width, height }}) => [x + width / 2, y + height / 2])({element}.getBoundingClientRect())")
@@ -192,6 +221,22 @@ class ExampleTest(unittest.TestCase):
                 return (name.right > number.left && name.bottom > number.top) || number.right > innerWidth;
             }).map((reading) => reading.querySelector("h2").textContent)""")
             self.assertEqual(under, [], f"with letters of {size}")
+
+    @unittest.skipUnless(find_browser(), "needs Chrome")
+    def test_the_top_of_a_scale_covers_nothing(self):
+        phone = self.open_on_a_phone(self.enter())
+        phone.value(FULL_NUMBERS)
+        self.wait_for(lambda: phone.value("document.querySelector('[data-chart=disk] .chart-top').textContent").startswith("100"), 10)
+        for size in range(16, 41, 2):
+            phone.letters(size)
+            self.assertEqual(phone.value(COVERED), [], f"with letters of {size}")
+
+    @unittest.skipUnless(find_browser(), "needs Chrome")
+    def test_the_uptime_has_its_own_line(self):
+        phone = self.open_on_a_phone(self.enter())
+        phone.value(FULL_NUMBERS)
+        self.wait_for(lambda: "5 hours" in phone.value("document.getElementById('uptime').textContent"), 10)
+        self.assertTrue(phone.value("document.getElementById('uptime').getBoundingClientRect().top >= document.querySelector('h1').getBoundingClientRect().bottom"))
 
 
 if __name__ == "__main__":
