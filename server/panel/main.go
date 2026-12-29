@@ -41,7 +41,7 @@ func run() error {
 	sessionsFile := flag.String("sessions-file", defaultSessionsFile(), "where the sessions of the house are kept (default $STATE_DIRECTORY/sessions.json; without it, only in memory)")
 	requestFile := flag.String("request-file", "/run/ps4-panel/request", "where actions are written for the root unit")
 	shareUser := flag.String("share-user", "ps4", "user that opens the shared folder, only to show it")
-	root := flag.String("root", "/", "prefix for /proc, /sys, /run, /var and the measured disk (for tests)")
+	root := flag.String("root", "/", "prefix for /proc, /sys, /dev, /run, /var and the measured disk (for tests)")
 	flag.Parse()
 	if flag.NArg() > 0 {
 		return errors.New("unexpected argument: " + flag.Arg(0))
@@ -52,19 +52,22 @@ func run() error {
 		return err
 	}
 	auth.temporary = temporaryCode{*temporaryFile, func() *int64 { return readUptime(filepath.Join(*root, "/proc/uptime")) }}
+	system := System{
+		thermometer: &thermometer{},
+		fan:         &fanReader{},
+		root:        *root,
+		instance:    rand.Text(),
+		probe:       probeLocal,
+	}
 	app := &Server{
-		auth: auth,
-		system: System{
-			thermometer: &thermometer{},
-			fan:         &fanReader{},
-			root:        *root,
-			instance:    rand.Text(),
-			probe:       probeLocal,
-		},
+		auth:        auth,
+		system:      system,
+		stats:       newMonitor(system),
 		requestFile: *requestFile,
 		shareUser:   *shareUser,
 		hostname:    os.Hostname,
 	}
+	go app.stats.run()
 	return serve(*listen, app.handler())
 }
 

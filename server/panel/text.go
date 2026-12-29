@@ -16,7 +16,7 @@ const defaultLanguage = "en"
 // texts is everything that a person reads, in one language: web/text/LANGUAGE.json.
 type texts struct {
 	Page   map[string]string `json:"page"`
-	Script map[string]string `json:"script"` // the page hands these to panel.js
+	Script map[string]string `json:"script"` // the page hands these to its script
 	Server map[string]string `json:"server"`
 }
 

@@ -70,7 +70,25 @@
     "devicesText": "Every phone or computer that has entered with a code. One that entered with a ten-minute code leaves by itself after 12 hours at most.",
     "endAll": "Log out everywhere",
     "endAllAsk": "Log out everywhere?",
-    "endAllWhat": "Every device that you see in the list has to enter again with a code, and this one too."
+    "endAllWhat": "Every device that you see in the list has to enter again with a code, and this one too.",
+    "seeStats": "See statistics",
+    "statsTitle": "Statistics",
+    "backToPanel": "Back to the panel",
+    "processor": "Processor",
+    "graphics": "Graphics",
+    "graphicsNote": "Busy time",
+    "graphicsMemory": "Kept for the graphics",
+    "memoryUsed": "In use",
+    "swap": "Swap",
+    "network": "Network",
+    "diskWork": "Disk",
+    "diskSpace": "Space in use",
+    "cores": "Load of each core, in %",
+    "fiveMinutesAgo": "5 min ago",
+    "now": "now",
+    "programs": "Programs that use the most",
+    "programsNote": "The processor, as a share of all its cores together. The memory, without what a program shares with others.",
+    "program": "Program"
   },
   "server": {
     "loginFirst": "Enter with your code first.",
@@ -150,6 +168,18 @@
     "endOne": "Log out",
     "endOneOf": "Log out: {device}",
     "ended": "Done. It has to enter again.",
-    "notEnded": "It could not be done. Try again."
+    "notEnded": "It could not be done. Try again.",
+    "measuring": "Measuring…",
+    "notAvailable": "Not available",
+    "none": "There is none",
+    "used": "{used} of {total}",
+    "onFor": "On for {time}",
+    "coreCount": "{n} cores",
+    "coresAt": "{n} cores at {speed} GHz",
+    "core": "Core {n}:",
+    "down": "Down",
+    "up": "Up",
+    "read": "Read",
+    "write": "Written"
   }
 }

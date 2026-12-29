@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="{{.Lang}}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="dark light">
+  <meta name="theme-color" content="#12231f" media="(prefers-color-scheme: dark)">
+  <meta name="theme-color" content="#dde8df" media="(prefers-color-scheme: light)">
+  <title>{{.Text.statsTitle}}</title>
+  <link rel="icon" href="/assets/icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/assets/panel.css">
+  <link rel="stylesheet" href="/assets/stats.css">
+  <script id="text" type="application/json">{{.Script}}</script>
+  <script src="/assets/stats.js" type="module"></script>
+</head>
+<!-- data-view: loading, live or lost. It drives the light, as in the first page. -->
+<body data-view="loading">
+  <div class="light" aria-hidden="true"></div>
+  <main class="board">
+    <header>
+      <a class="way-home" href="/">{{.Text.backToPanel}}</a>
+      <h1>{{.Text.statsTitle}}</h1>
+      <p id="uptime" class="hint"></p>
+    </header>
+    <noscript><p class="problem">{{.Text.noScript}}</p></noscript>
+    <div id="notice" class="notice-large" role="status"></div>
+    <button id="retry" class="button" type="button" hidden>{{.Text.tryNow}}</button>
+
+    <div id="readings" class="readings" hidden>
+      <div class="shelf">
+        <section class="reading" aria-labelledby="cpu-title">
+          <h2 id="cpu-title">{{.Text.processor}}</h2>
+          <p id="cpu-note" class="hint"></p>
+          <p id="cpu" class="figure"></p>
+          <div class="chart" data-chart="cpu" role="slider" tabindex="0" aria-labelledby="cpu-title"></div>
+          <p class="axis" aria-hidden="true"><span>{{.Text.fiveMinutesAgo}}</span><span>{{.Text.now}}</span></p>
+        </section>
+        <section class="reading" aria-labelledby="gpu-title">
+          <h2 id="gpu-title">{{.Text.graphics}}</h2>
+          <p id="gpu-note" class="hint">{{.Text.graphicsNote}}</p>
+          <p id="gpu" class="figure"></p>
+          <div class="chart" data-chart="gpu" role="slider" tabindex="0" aria-labelledby="gpu-title"></div>
+          <p class="axis" aria-hidden="true"><span>{{.Text.fiveMinutesAgo}}</span><span>{{.Text.now}}</span></p>
+        </section>
+        <section class="reading" aria-labelledby="temperature-title">
+          <h2 id="temperature-title">{{.Text.temperature}}</h2>
+          <p id="temperature-note" class="hint"></p>
+          <p id="temperature" class="figure"></p>
+          <div class="chart" data-chart="temperature" role="slider" tabindex="0" aria-labelledby="temperature-title"></div>
+          <p class="axis" aria-hidden="true"><span>{{.Text.fiveMinutesAgo}}</span><span>{{.Text.now}}</span></p>
+        </section>
+      </div>
+
+      <section class="memory" aria-labelledby="memory-title">
+        <h2 id="memory-title">{{.Text.memory}}</h2>
+        <p id="memory" class="figure figure-small"></p>
+        <div class="chart" data-chart="memory" role="slider" tabindex="0" aria-labelledby="memory-title"></div>
+        <p class="axis" aria-hidden="true"><span>{{.Text.fiveMinutesAgo}}</span><span>{{.Text.now}}</span></p>
+        <div id="memory-used" class="meter"><p><span>{{.Text.memoryUsed}}</span> <span class="hint"></span></p><div class="bar" aria-hidden="true"><i></i></div></div>
+        <div id="gpu-memory" class="meter"><p><span>{{.Text.graphicsMemory}}</span> <span class="hint"></span></p><div class="bar" aria-hidden="true"><i></i></div></div>
+        <div id="swap" class="meter"><p><span>{{.Text.swap}}</span> <span class="hint"></span></p><div class="bar" aria-hidden="true"><i></i></div></div>
+      </section>
+
+      <section aria-labelledby="network-title">
+        <h2 id="network-title">{{.Text.network}}</h2>
+        <ul id="network-legend" class="legend"></ul>
+        <div class="chart" data-chart="network" role="slider" tabindex="0" aria-labelledby="network-title"></div>
+        <p class="axis" aria-hidden="true"><span>{{.Text.fiveMinutesAgo}}</span><span>{{.Text.now}}</span></p>
+      </section>
+
+      <section aria-labelledby="disk-title">
+        <h2 id="disk-title">{{.Text.diskWork}}</h2>
+        <ul id="disk-legend" class="legend"></ul>
+        <div class="chart" data-chart="disk" role="slider" tabindex="0" aria-labelledby="disk-title"></div>
+        <p class="axis" aria-hidden="true"><span>{{.Text.fiveMinutesAgo}}</span><span>{{.Text.now}}</span></p>
+        <div id="disk-space" class="meter"><p><span>{{.Text.diskSpace}}</span> <span class="hint"></span></p><div class="bar" aria-hidden="true"><i></i></div></div>
+      </section>
+
+      <section class="by-core" aria-labelledby="cores-title">
+        <h2 id="cores-title">{{.Text.cores}}</h2>
+        <ol id="cores" class="cores"></ol>
+        <p id="cores-problem" class="hint" hidden></p>
+      </section>
+
+      <section class="programs" aria-labelledby="programs-title">
+        <h2 id="programs-title">{{.Text.programs}}</h2>
+        <p class="hint">{{.Text.programsNote}}</p>
+        <table aria-labelledby="programs-title">
+          <thead>
+            <tr>
+              <th scope="col">{{.Text.program}}</th>
+              <th scope="col" aria-sort="descending"><button type="button" data-sort="cpu">{{.Text.processor}}</button></th>
+              <th scope="col"><button type="button" data-sort="memory">{{.Text.memory}}</button></th>
+            </tr>
+          </thead>
+          <tbody id="programs"></tbody>
+        </table>
+      </section>
+    </div>
+  </main>
+</body>
+</html>

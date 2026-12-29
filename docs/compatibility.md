@@ -33,7 +33,7 @@ On 29 December 2026 this version was installed, used and removed, with restarts 
 | `tuning` | The values applied, kept after a restart, and back to the old ones after removing it. Not whether they make anything faster |
 | Removing all of it | The files, services, settings of the kernel and time zone of before came back. What stayed is what the installer says that stays: Ubuntu's packages, Chrome, Claude Code, Codex, the shared folder and your projects |
 
-**Not tried anywhere in this form**: the light, the fan, going back to PlayStation, the check that this is a PS4, a screen with graphics, T3 Code, an agent that works with its account, a real Tailscale, and everything on x86-64.
+**Not tried anywhere in this form**: the statistics page and its permission to read the graphics chip, which came later, the light, the fan, going back to PlayStation, the check that this is a PS4, a screen with graphics, T3 Code, an agent that works with its account, a real Tailscale, and everything on x86-64.
 
 ## What mine is made of
 

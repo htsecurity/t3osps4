@@ -34,6 +34,7 @@ const (
 type Server struct {
 	auth        *Auth
 	system      System
+	stats       *monitor
 	requestFile string
 	shareUser   string // who opens the shared folder
 	hostname    func() (string, error)
@@ -53,8 +54,12 @@ func (s *Server) handler() http.Handler {
 	}
 
 	mux.Handle("GET /{$}", s.private(s.index))
-	mux.Handle("GET /assets/panel.js", s.private(ofAnySession(asset("panel.js"))))
+	mux.Handle("GET /stats", s.private(s.statsPage))
+	for _, name := range []string{"panel.js", "words.js", "stats.js", "stats.css"} {
+		mux.Handle("GET /assets/"+name, s.private(ofAnySession(asset(name))))
+	}
 	mux.Handle("GET /api/status", s.private(s.status))
+	mux.Handle("GET /api/stats", s.private(s.readStats))
 	mux.Handle("GET /api/sessions", s.private(withOrdersKey(s.listSessions)))
 	mux.Handle("POST /api/action", s.order(s.action))
 	mux.Handle("POST /api/sessions/end", s.order(s.endSession))
@@ -118,7 +123,7 @@ func (s *Server) private(next sessionHandler) http.Handler {
 			next(w, r, who)
 			return
 		}
-		if r.Method == http.MethodGet && r.URL.Path == "/" {
+		if r.Method == http.MethodGet && (r.URL.Path == "/" || r.URL.Path == "/stats") {
 			http.Redirect(w, r, "/login", http.StatusSeeOther)
 			return
 		}
@@ -225,6 +230,10 @@ func (s *Server) status(w http.ResponseWriter, _ *http.Request, _ session) {
 	writeJSON(w, http.StatusOK, s.system.status())
 }
 
+func (s *Server) readStats(w http.ResponseWriter, _ *http.Request, _ session) {
+	writeJSON(w, http.StatusOK, s.stats.view())
+}
+
 func (s *Server) action(w http.ResponseWriter, r *http.Request, _ session) {
 	var body struct {
 		Action Action `json:"action"`
@@ -307,6 +316,10 @@ func asset(name string) http.HandlerFunc {
 
 func (s *Server) index(w http.ResponseWriter, r *http.Request, _ session) {
 	s.render(w, r, "index.html", http.StatusOK, nil)
+}
+
+func (s *Server) statsPage(w http.ResponseWriter, r *http.Request, _ session) {
+	s.render(w, r, "stats.html", http.StatusOK, nil)
 }
 
 // renderLogin shows the login page. problem is one of the "server" texts, or nothing.

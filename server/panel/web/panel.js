@@ -5,6 +5,8 @@
 //   busy     an action is under way
 //   done     the console went away because it was asked to
 
+import { byId, durationText, fill, language, setText, text } from "/assets/words.js";
+
 const POLL_MS = 5000;
 const RETRY_MS = 1000;
 const REQUEST_TIMEOUT_MS = 4000;
@@ -26,11 +28,6 @@ const ORDERS_KEY = "ps4-panel-orders"; // welcome.js keeps it when this browser 
 const JELLYFIN_PORT = 8096;
 const GB_DISK = 1e9; // as phones and disk boxes count
 const GB_MEMORY = 1024 ** 3;
-
-const byId = (id) => document.getElementById(id);
-const text = JSON.parse(byId("text").textContent); // in the language of this browser
-const language = document.documentElement.lang;
-const fill = (template, values) => template.replace(/\{(\w+)\}/g, (_, name) => values[name]);
 
 const headline = byId("headline");
 const details = byId("details");
@@ -72,11 +69,6 @@ async function request(path, body) {
 }
 
 // Drawing
-
-// Rewriting the same text would make screen readers repeat it on every poll.
-function setText(element, words) {
-  if (element.textContent !== words) element.textContent = words;
-}
 
 function showStage(view, title, lead, { controls = false, wayBack = false, retry = "" } = {}) {
   document.body.dataset.view = view;
@@ -158,19 +150,6 @@ function usageText({ free, total }, unit) {
     return amount.toLocaleString(language, { maximumFractionDigits: amount < 10 ? 1 : 0 });
   };
   return fill(text.usage, { free: format(free), total: format(total) });
-}
-
-function durationText(seconds) {
-  const minutes = Math.floor(seconds / 60);
-  const hours = Math.floor(minutes / 60);
-  const days = Math.floor(hours / 24);
-  const count = (n, one, many) => fill(n === 1 ? one : many, { n });
-  if (minutes < 1) return text.underMinute;
-  if (hours < 1) return count(minutes, text.minute, text.minutes);
-  if (days < 1) return count(hours, text.hour, text.hours);
-  const rest = hours % 24;
-  const wholeDays = count(days, text.day, text.days);
-  return rest ? fill(text.and, { a: wholeDays, b: count(rest, text.hour, text.hours) }) : wholeDays;
 }
 
 // Light and fan

@@ -50,6 +50,7 @@ jobs:
       - run: sudo env "PATH=$PATH" ./install.sh install panel --force-test
       - run: sudo ps4-code >/dev/null   # it fails unless the panel accepts the new code
       - run: test "$(curl -s -o /dev/null -w '%{http_code}' http://localhost/api/status)" = 401
+      - run: test "$(curl -s -o /dev/null -w '%{http_code}' http://localhost/api/stats)" = 401
       - run: sudo ./install.sh remove panel
       - run: |
           test ! -e /etc/systemd/system/ps4-panel.service

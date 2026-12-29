@@ -34,9 +34,11 @@ func newTestPanel(t *testing.T) *testPanel {
 		t.Fatal(err)
 	}
 	requestFile := filepath.Join(t.TempDir(), "request")
+	system := System{root: t.TempDir(), instance: "abc", probe: closedPorts, thermometer: &thermometer{}, fan: &fanReader{}}
 	server := &Server{
 		auth:        auth,
-		system:      System{root: t.TempDir(), instance: "abc", probe: closedPorts, thermometer: &thermometer{}, fan: &fanReader{}},
+		system:      system,
+		stats:       newMonitor(system),
 		requestFile: requestFile,
 		shareUser:   "ps4",
 		hostname:    func() (string, error) { return "PS4", nil },
@@ -120,20 +122,22 @@ func TestOnlyLoginAssetsAndHealthAreOpen(t *testing.T) {
 	for _, path := range []string{"/health", "/login", "/assets/panel.css", "/assets/icon.svg", "/assets/login.js", "/assets/welcome.js"} {
 		p.want("open "+path, p.send("GET", path, "", nil), http.StatusOK)
 	}
-	for _, path := range []string{"/api/status", "/api/sessions", "/assets/panel.js", "/assets/", "/nothing", "/web/index.html"} {
+	for _, path := range []string{"/api/status", "/api/stats", "/api/sessions", "/assets/panel.js", "/assets/stats.js", "/assets/stats.css", "/assets/words.js", "/stats/", "/assets/", "/nothing", "/web/index.html"} {
 		p.want("closed "+path, p.send("GET", path, "", nil), http.StatusUnauthorized)
 	}
 	for _, path := range []string{"/api/action", "/api/sessions/end", "/api/sessions/end-all"} {
 		p.want("closed "+path, p.send("POST", path, "{}", with(p.actionHeaders(), "Cookie", "")), http.StatusUnauthorized)
 	}
-	home := p.send("GET", "/", "", nil)
-	if home.StatusCode != http.StatusSeeOther || home.Header.Get("Location") != "/login" {
-		t.Errorf("home without cookie: %d to %q", home.StatusCode, home.Header.Get("Location"))
+	for _, path := range []string{"/", "/stats"} {
+		page := p.send("GET", path, "", nil)
+		if page.StatusCode != http.StatusSeeOther || page.Header.Get("Location") != "/login" {
+			t.Errorf("%s without cookie: %d to %q", path, page.StatusCode, page.Header.Get("Location"))
+		}
 	}
 	for _, cookie := range []string{cookieName + "=", cookieName + "=" + testCode, cookieName + "=" + hashOf(p.keys.cookie), cookieName + "=" + p.keys.orders} {
 		p.want("forged cookie", p.send("GET", "/api/status", "", map[string]string{"Cookie": cookie}), http.StatusUnauthorized)
 	}
-	for _, path := range []string{"/", "/api/status", "/assets/panel.js"} {
+	for _, path := range []string{"/", "/stats", "/api/status", "/api/stats", "/assets/panel.js", "/assets/stats.js", "/assets/stats.css", "/assets/words.js"} {
 		p.want("with cookie "+path, p.send("GET", path, "", map[string]string{"Cookie": p.cookie()}), http.StatusOK)
 	}
 	body, err := io.ReadAll(p.send("GET", "/health", "", nil).Body)
@@ -324,7 +328,7 @@ func TestNothingShowsTheCodeOfTheHouseNorTheKeys(t *testing.T) {
 	p := newTestPanel(t)
 	good := p.actionHeaders()
 	p.want("the old way", p.send("POST", "/api/code", "{}", good), http.StatusNotFound)
-	for _, path := range []string{"/", "/api/status", "/api/sessions", "/assets/panel.js", "/login?again"} {
+	for _, path := range []string{"/", "/stats", "/api/status", "/api/stats", "/api/sessions", "/assets/panel.js", "/login?again"} {
 		body, err := io.ReadAll(p.send("GET", path, "", good).Body)
 		if err != nil {
 			t.Fatal(err)
@@ -339,7 +343,7 @@ func TestNothingShowsTheCodeOfTheHouseNorTheKeys(t *testing.T) {
 
 func TestSecurityHeadersOnEveryAnswer(t *testing.T) {
 	p := newTestPanel(t)
-	for _, target := range []string{"/", "/login", "/health", "/api/status", "/nothing"} {
+	for _, target := range []string{"/", "/login", "/health", "/stats", "/api/status", "/api/stats", "/nothing"} {
 		header := p.send("GET", target, "", nil).Header
 		for name, want := range map[string]string{
 			"Cache-Control":          "no-store",
