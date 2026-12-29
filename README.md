@@ -12,7 +12,7 @@ This turns a PS4 that already runs Linux into a small home server for coding age
 
 - On my console, one PS4: Ubuntu 26.04, T3 Code 0.1.18 and Claude Code, linked once and then used from the phone, at home and away. The light bar goes off from the phone. I looked at it, and it is off.
 - The agents run on the PS4. The AI models do not: they run in the cloud, with your own account.
-- The panel, the agents' screens and the speed settings come from that setup, cleaned, renamed and translated. The installer and the disk guard are new. **None of it has run on a PS4 in this form yet.** Its tests pass on a Mac with invented disks and folders.
+- The panel, the agents' screens and the speed settings come from that setup, cleaned, renamed and translated. The installer and the disk guard are new. **None of it has run on a PS4 in this form yet.** All four parts were installed, used and removed, with restarts in between, on an Ubuntu 26.04 virtual machine. It had an ARM processor, so the programs for the PS4's own processor have not run there. [What was tried](docs/compatibility.md#on-a-virtual-machine).
 - The film is an animation of what my own console does. The statistics page, the desktop and Blender with the PS4's graphics are not in this repository.
 - It is version 0.1. One security problem [stays open on purpose](SECURITY.md#what-stays-open-on-purpose): with the `agents` part, an agent that works in a sandbox can leave it. That is why the installer asks before it installs that part.
 
@@ -20,7 +20,7 @@ This turns a PS4 that already runs Linux into a small home server for coding age
 
 | Part | What it does |
 |---|---|
-| `guard` | Makes every disk that does not hold this Linux read-only, except removable USB sticks, so that a wrong `dd` or `mkfs` fails. It stops accidents, not root. If Linux is in a file on the PlayStation's own disk (the guide's internal method), the games' partition stays writable. Not tried on a real disk yet |
+| `guard` | Makes every disk that does not hold this Linux read-only, except removable USB sticks, so that a wrong `dd` or `mkfs` fails. It stops accidents, not root. If Linux is in a file on the PlayStation's own disk (the guide's internal method), the games' partition stays writable. Tried on the disks of a virtual machine, not on a PS4's |
 | `panel` | A web page for the phone: light off or in four colours, fan, disk space, memory, temperature, restart the services, turn off, back to PlayStation. Also a menu with a QR code on the TV, and a shared folder. English and Spanish |
 | `agents` | From t3os: a private screen for each agent session, and tools to use it. Also Google Chrome, Claude Code and Codex; the last two update themselves each hour |
 | `tuning` | Memory and priority settings, with [what they did on my console](tuning/README.md). They may gain nothing on yours |
@@ -63,7 +63,7 @@ Without that part, install [Claude Code](https://code.claude.com/docs/en/overvie
 2. Install T3 Code, which does not come with this: [its instructions](https://github.com/pingdotgg/t3code/blob/main/docs/user/install.md).
 3. Link it with [T3 Connect](https://github.com/pingdotgg/t3code/blob/main/docs/user/remote-access.md), to use it from the phone.
 
-To undo a part: `sudo ./install.sh remove panel`. The files that were there before come back. Ubuntu's packages, Chrome, Claude Code, Codex and your own files stay.
+To undo a part: `sudo ./install.sh remove panel`. The files that were there before come back. Ubuntu's packages, Chrome, Claude Code, Codex and your own files stay. If Ubuntu had copied a setting into its start-up files, the installer tells you the command that takes it out.
 
 The installer refuses to install on anything that is not a PS4 with Ubuntu 26.04, unless you add `--force-test`.
 

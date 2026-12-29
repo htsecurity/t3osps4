@@ -12,7 +12,7 @@ Convierte una PS4 que ya arranca Linux en un pequeño servidor de casa para agen
 
 - En mi consola, una PS4: Ubuntu 26.04, T3 Code 0.1.18 y Claude Code. La enlacé una vez y desde entonces la uso con el móvil, en casa y fuera. La luz se apaga desde el móvil: lo he visto con mis ojos.
 - En la PS4 trabajan los agentes, no los modelos de IA. Los modelos están en la nube y van con tu propia cuenta.
-- El panel, las pantallas de los agentes y los ajustes de velocidad salen de lo que tengo montado, limpios, con otros nombres y traducidos. El instalador y el candado de discos son nuevos. **Esta versión todavía no se ha probado en ninguna PS4.** Sus pruebas pasan en un Mac, con discos y carpetas inventados.
+- El panel, las pantallas de los agentes y los ajustes de velocidad salen de lo que tengo montado, limpios, con otros nombres y traducidos. El instalador y el candado de discos son nuevos. **Esta versión todavía no se ha probado en ninguna PS4.** Las cuatro partes se han instalado, usado y quitado, con reinicios por medio, en una máquina virtual con Ubuntu 26.04. Tenía un procesador ARM, así que los programas para el procesador de la PS4 no se han ejecutado ahí. [Qué se probó](docs/compatibility.md#on-a-virtual-machine) (en inglés).
 - La película es una animación de lo que hace mi propia consola. La página de estadísticas, el escritorio y Blender con la gráfica de la PS4 no están en este repositorio.
 - Es la versión 0.1. Un problema de seguridad [queda abierto a propósito](SECURITY.md#what-stays-open-on-purpose) (en inglés): con la parte `agents`, un agente que trabaja en un entorno aislado puede salir de él. Por eso el instalador pregunta antes de ponerla.
 
@@ -20,7 +20,7 @@ Convierte una PS4 que ya arranca Linux en un pequeño servidor de casa para agen
 
 | Parte | Para qué sirve |
 |---|---|
-| `guard` | Deja en solo lectura todos los discos que no sean el de este Linux, menos las memorias USB extraíbles, para que un `dd` o un `mkfs` equivocado falle. Evita accidentes; a root no lo para. Si Linux está en un fichero dentro del disco de la PlayStation (el método interno de la guía), la partición de los juegos sigue abierta a escritura. Aún no se ha probado en un disco de verdad |
+| `guard` | Deja en solo lectura todos los discos que no sean el de este Linux, menos las memorias USB extraíbles, para que un `dd` o un `mkfs` equivocado falle. Evita accidentes; a root no lo para. Si Linux está en un fichero dentro del disco de la PlayStation (el método interno de la guía), la partición de los juegos sigue abierta a escritura. Probado en los discos de una máquina virtual, no en el de una PS4 |
 | `panel` | Una página para el móvil: apagar la luz o cambiarla de color, ventilador, espacio, memoria, temperatura, reiniciar los servicios, apagar la consola y volver a PlayStation. Además, un menú con código QR en la tele y una carpeta compartida. En español y en inglés |
 | `agents` | Piezas de t3os: una pantalla propia para cada sesión de un agente y las herramientas para manejarla. También Google Chrome, Claude Code y Codex; estos dos se actualizan solos cada hora |
 | `tuning` | Ajustes de memoria y prioridades, con [lo que hicieron en mi consola](tuning/README.md). En la tuya puede que no se note nada |
@@ -66,7 +66,7 @@ Sin esa parte, instala tú [Claude Code](https://code.claude.com/docs/en/overvie
 2. Instala T3 Code, que va aparte: [sus instrucciones](https://github.com/pingdotgg/t3code/blob/main/docs/user/install.md).
 3. Enlázalo con [T3 Connect](https://github.com/pingdotgg/t3code/blob/main/docs/user/remote-access.md) para usarlo desde el móvil.
 
-Para quitar una parte: `sudo ./install.sh remove panel`. Vuelven los ficheros que había antes. Los paquetes de Ubuntu, Chrome, Claude Code, Codex y tus cosas se quedan.
+Para quitar una parte: `sudo ./install.sh remove panel`. Vuelven los ficheros que había antes. Los paquetes de Ubuntu, Chrome, Claude Code, Codex y tus cosas se quedan. Si Ubuntu había copiado algún ajuste en sus ficheros de arranque, el instalador te dice la orden que lo quita.
 
 Si no es una PS4 con Ubuntu 26.04, el instalador se niega a instalar, salvo que añadas `--force-test`.
 

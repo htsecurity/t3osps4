@@ -6,7 +6,7 @@ This is version 0.1 of a hobby project for a home network. It gives coding agent
 
 **With the `agents` part, an agent that works in a sandbox can leave it, and do anything that your user can do.** If your user uses `sudo` without a password, that is everything.
 
-The service that makes the screens starts programs outside the sandbox of the session that asks, and its socket is in `/tmp`, where a sandboxed Codex can reach it. t3os is made for a PC that only its owner uses, where this is a choice. Here strangers install it, so I count it as a problem. I did not find a good way to close it in this version: an agent that can use its screen can also open the terminal in the menu of that screen. So this part is never installed unless you ask for it, and the installer explains this and waits for a "yes".
+The service that makes the screens starts programs outside the sandbox of the session that asks, and its socket is in `/tmp`, where a sandboxed Codex with network access can reach it. I saw it on a virtual machine with Codex 0.180: with network access on in its sandbox, a command of its shell made a screen and wrote a file outside. With network access off, which is how it comes, the same command could not reach the socket. That is a setting of Codex and it can change, so do not count on it. t3os is made for a PC that only its owner uses, where this is a choice. Here strangers install it, so I count it as a problem. I did not find a good way to close it in this version: an agent that can use its screen can also open the terminal in the menu of that screen. So this part is never installed unless you ask for it, and the installer explains this and waits for a "yes".
 
 If that is too much for you, install only `guard` and `panel`.
 
@@ -26,12 +26,12 @@ If that is too much for you, install only `guard` and `panel`.
 ## What the agents may do
 
 - **Codex can look at its own screen without asking you**: a screenshot, the list of windows, and waiting. To open programs and web pages, to type or to use the mouse, it follows the approvals that you chose for that session. With full access it asks for nothing. If you answer "always" to one of those questions, Codex remembers it. Claude Code asks as it always does.
-- **Each screen has an X11 key of its own**, new each time, in a file that only your user can read. Without it, another account of the same Linux cannot open the screen. The test of this with a real screen (`make test-kernel`) has not been run yet.
+- **Each screen has an X11 key of its own**, new each time, in a file that only your user can read. Without it, another account of the same Linux cannot open the screen. Tried on a virtual machine, with real screens and a second account.
 - **The screens are not shared with Tailscale** unless you put `PS4_SHARE_SCREENS=yes` in the settings. With it, every device in your tailnet can reach them, behind a VNC password of eight characters.
 
 ## What comes open, and why
 
-- **The panel is not encrypted.** It is plain http on port 80. Anybody who can listen to your network can read the code, the cookie, the key for the orders and everything else, and then use them. None of the above helps against that. It is for a home network that you trust, and never for the open internet.
+- **The panel is not encrypted.** It is plain http on port 80, and only on IPv4. Anybody who can listen to your network can read the code, the cookie, the key for the orders and everything else, and then use them. None of the above helps against that. It is for a home network that you trust, and never for the open internet.
 - **The code of the house is on the TV**, as text and as a QR code. Whoever sees the screen, or a photograph of it, can enter. Do not publish photos of it.
 - **Your user can read the code of the house**, because the TV menu works as that user. So can the agents. Their guide tells them not to; nothing stops them.
 - **The agents work as your user.** They can read its files, its SSH keys and its sessions, and they can use `sudo` if it asks for no password. Their guide has rules (do not restart, do not write to other disks, do not show secrets). Rules in a text file are not a barrier.
@@ -48,7 +48,8 @@ It asks the kernel to refuse writes to every disk that does not hold this Linux,
 - If it cannot tell which disk holds the running system, it locks nothing and says so.
 - If Linux is in a file or a partition of the console's own disk, a part of that disk may have to stay writable. It says which. With the guide's internal method, that part is the one with the games. A mistake there can still damage them.
 - If it could not finish, the TV and `ps4-status` say so.
-- It has been tested with invented disks. Its tests against a real kernel exist (`make test-kernel`) and nobody has run them yet.
+- The kernel goes on writing to swap that was already on when its disk was locked. The guard turns that swap off, and the installer refuses a line of `/etc/fstab` that would turn it on at the start. But somebody who runs `swapon` later, on a locked disk that already has a swap area, does write to it.
+- It has been tried on an Ubuntu 26.04 virtual machine, with real start-ups: `dd`, `mkfs`, `wipefs`, partition editors and `mount` could not change a locked disk, whose contents were the same before and after. It has not been tried on a PS4, nor on its kernel. [What was tried](docs/compatibility.md#on-a-virtual-machine).
 
 `sudo ps4-disk-guard plan` says what it does with your disks. How it decides: [docs/how-it-works.md](docs/how-it-works.md#the-disk-guard).
 

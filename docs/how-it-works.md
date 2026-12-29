@@ -11,7 +11,7 @@ every disk that does not hold this Linux, except USB sticks: read-only         d
 Ubuntu 26.04 and a kernel for the PS4                                          not here
 ```
 
-"On my console" below means the private installation that the panel, the agents' screens and the speed settings come from. The installer and the disk guard are new. None of it has run on a console in this form yet.
+"On my console" below means the private installation that the panel, the agents' screens and the speed settings come from. The installer and the disk guard are new. None of it has run on a console in this form yet; it has on [a virtual machine](compatibility.md#on-a-virtual-machine).
 
 ## The installer
 
@@ -20,6 +20,7 @@ Ubuntu 26.04 and a kernel for the PS4                                          n
 - `plan` lists every file, package and service, and what the guard would do with your disks. It changes nothing.
 - A file that was already there is kept in `/var/lib/ps4-server/originals` and comes back when you remove the part. If you edited one of its files, your version is saved in `/var/lib/ps4-server/changed`.
 - It can be repeated. If it stops half way, run it again or remove the part.
+- Ubuntu copies some settings into its start-up files in `/boot` when it updates the kernel. After removing a part those copies would still act at each start, so the installer looks for them and tells you the command that takes them out. A PS4 starts Linux in another way, and may have none.
 - The settings are in [config.example](../config.example). The file is read as a list, never run, and a value that does not fit is refused.
 
 The speed settings keep their own notes, in `/var/lib/ps4-tuning`.
@@ -33,6 +34,7 @@ The speed settings keep their own notes, in `/var/lib/ps4-tuning`.
 | A USB drive | The console's own disk, whole, and every other fixed disk |
 | Inside the console's disk, through a map of blocks that covers only its own file (mine) | The whole disk and its partitions. Linux writes through the map, which was already open |
 | A file inside the PlayStation's file system, as a loop device | Everything except what that file system is mounted from: it has to stay writable, and the guard says so |
+| A disk that only has Linux, and is not a PlayStation's | Every other disk. This one stays writable whole, with its `/boot` and its swap |
 | A partition of the console's disk | The other partitions, by their names. The disk as a whole has to stay writable, and the guard says so |
 | It cannot tell | Nothing, and it says why |
 
@@ -42,7 +44,9 @@ The guard leaves one word about how it ended: `locked`, `partial` or `unknown`. 
 
 The lock is a flag in memory. Nothing is written to the disks, and it is gone when Linux closes. If a lock ever made Linux itself read-only, the guard opens that disk again.
 
-The second row depends on something that the kernel does: a map that is already open keeps writing over a disk marked read-only. The start-up program of my console relies on it. This program has a test for it against a real kernel, and that test has not been run yet.
+The flag does not stop the kernel from writing to swap that is already on. So the guard turns off any swap on the disks that it locks, and the installer refuses if `/etc/fstab` would mount one of them for writing or use its swap at the start.
+
+The second row depends on something that the kernel does: a map that is already open keeps writing over a disk marked read-only. The start-up program of my console relies on it. I saw it on Ubuntu's kernel 7.0, on a virtual machine that started from a map like that: Linux wrote through it, and the rest of the disk did not change. `make test-kernel` checks it too. I have not seen it with this guard on the PS4's kernel.
 
 ## The panel
 
@@ -76,7 +80,7 @@ On my console, with the eight cores busy, Normal reached 70 °C and Maximum went
 
 Parts of t3os 0.0.8. The differences are listed one by one in [agents/CHANGES.md](../agents/CHANGES.md).
 
-- A service gives each agent session a virtual screen of its own, with its own mouse and keyboard, so two agents do not get in each other's way. The screen waits for 30 minutes after the session ends. Each one can use up to 3 GB of memory.
+- A service gives each agent session a virtual screen of its own, with its own mouse and keyboard, so two agents do not get in each other's way. The screen waits for 30 minutes after the session ends. Each one can use up to 3 GB of memory. Only the user of the console gets them, not other accounts.
 - The agents get tools to see that screen and use it. Codex may look without asking, and asks before it acts, unless its session has full access. Each screen has an X11 key of its own.
 - You can watch it over SSH with a VNC viewer; the tool gives you the command.
 - Claude Code, Codex and Google Chrome are installed for the whole system. The first two update themselves each hour.

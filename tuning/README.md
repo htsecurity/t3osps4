@@ -28,4 +28,4 @@ The processor was already at its highest speed (1593 of 1600 MHz with the eight 
 
 Tried and left out: the BFQ disk queue. With the other settings on, four runs of each gave the same (47 to 52 s without it, 49 to 51 s with it).
 
-The scripts here were renamed and translated from the ones that made these measurements. In this form they have only been tested with invented folders (`tests/test_tuning.py`), not on a console.
+The scripts here were renamed and translated from the ones that made these measurements. In this form they have not run on a console. On an Ubuntu 26.04 virtual machine they applied their values, kept them after a restart and put the old ones back; that says nothing about speed.

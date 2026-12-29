@@ -11,7 +11,7 @@ These are different. In t3os they are under `stick/root/`, and here under `files
 | `usr/local/lib/t3os/desktop_mcp.py` | How a person can watch a screen without Tailscale: an SSH command with the user and the key of `/etc/ps4-server/config`. It asks Tailscale only with `PS4_SHARE_SCREENS=yes`. Its programs get the X11 key (`XAUTHORITY`). `screen_info` no longer says that the screen can be watched from t3os's main screen |
 | `usr/local/bin/t3os-space` | Each screen has a random X11 key, given to Xvnc with `-auth` and to its programs with `XAUTHORITY`. Tailscale is not called unless `PS4_SHARE_SCREENS=yes`; if it is turned off later, the screens come out of the tailnet. Two new orders: `key` and `unshare` |
 | `usr/local/lib/t3os/agent-shell.sh` | Sets and forgets `XAUTHORITY` together with `DISPLAY` |
-| `etc/systemd/user/t3os-display.service`, `t3os-wm.service`, `t3os-panel.service` | The main screen has an X11 key too, new at each start |
+| `etc/systemd/user/t3os-display.service`, `t3os-wm.service`, `t3os-panel.service` | The main screen has an X11 key too, new at each start. They are turned on only for the user of the console, not for every account |
 | `usr/local/lib/t3os/panel` | A plain background with the name of the machine, instead of t3os's picture |
 | `usr/local/bin/t3os-update-agents` | Installs with npm for the whole system, runs as root, and downloads the new version before the old one goes |
 | `etc/systemd/system/t3os-update-agents.service`, `.timer` | They were in `etc/systemd/user/`. Now they belong to the system, so there is no `sudo` inside |

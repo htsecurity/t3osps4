@@ -19,10 +19,10 @@
 # How to read it: this file has the order of things. lib/files.sh copies the files and takes them back,
 # lib/config.sh checks the settings, and what each part does is in its own part.sh.
 #
-# What has been tested: this installer and the disk guard, only on a Mac with invented disks and folders
-# (tests/). The panel, the light and fan, the agents' screens and the speed settings come from a private
-# installation that runs on one console; here they were renamed, translated and given an installer, and
-# that new version has not run on a console yet.
+# What has been tested: all four parts were installed, used and removed on an Ubuntu 26.04 virtual machine
+# with an ARM processor (docs/compatibility.md). The panel, the light and fan, the agents' screens and the
+# speed settings come from a private installation that runs on one console; here they were renamed,
+# translated and given an installer, and that new version has not run on a console yet.
 set -euo pipefail
 umask 022
 export LC_ALL=C.UTF-8
