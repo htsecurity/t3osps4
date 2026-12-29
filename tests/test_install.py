@@ -162,6 +162,23 @@ class InstallTest(unittest.TestCase):
         self.assertNotIn("/etc/default/keyboard", self.tree())
         self.assertNotIn("/etc/systemd/system/getty@tty1.service.d/ps4-autologin.conf", self.tree())
 
+    def test_the_panel_reaches_the_graphics_only_where_there_is_a_group_for_it(self):
+        addition = "/etc/systemd/system/ps4-panel.service.d/graphics.conf"
+        write(self.root / "etc/group", "root:x:0:\nprerender:x:9:\n")
+        out = self.good("plan", "panel")
+        self.assertNotIn(addition, self.planned(out))
+        self.assertIn("the statistics page will not show the graphics", out)
+        self.good("install", "panel")
+        self.assertNotIn(addition, self.tree())
+        write(self.root / "etc/group", "root:x:0:\nrender:x:992:\n")
+        out = self.good("plan", "panel")
+        self.assertIn(addition, self.planned(out))
+        self.assertIn("The panel may read the graphics chip (group render)", out)
+        self.good("install", "panel")
+        self.assertIn(b"\nSupplementaryGroups=render\n", self.tree()[addition])
+        self.good("remove", "panel")
+        self.assertEqual(set(self.tree()), {"/etc/group"})
+
     def test_values_that_could_do_harm_are_refused(self):
         for line in ("PS4_USER=root; id", "PS4_USER=", "PS4_USER=Upper", "PS4_SHARE_DIR=relative", "PS4_SHARE_DIR=/srv/a b", "PS4_SHARE_DIR=/srv/../etc",
                      "PS4_SHARE_DIR=/srv/$(id)", "PS4_SSH_KEY=~/.ssh/key'; id'", "PS4_LANGUAGE=fr", "PS4_TIMEZONE=../../etc/passwd", "PS4_KEYBOARD=es\"",

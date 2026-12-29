@@ -7,6 +7,7 @@ SHARED_FOLDERS="Movies Series Music Photos Documents"
 go_is_enough() { local have; have=$(go env GOVERSION 2>/dev/null) || return; [ "$(printf '%s\n' "$GO_NEEDED" "${have#go}" | sort -V | head -n 1)" = "$GO_NEEDED" ]; }
 
 panel_about() { echo "phone panel, light and fan, codes, TV menu and shared folder"; }
+has_graphics_group() { grep -q '^render:' "$ROOT/etc/group" 2>/dev/null; }   # Ubuntu makes it for the graphics files in /dev
 panel_files() {
   local path mode
   echo "755 make:build_panel /usr/local/bin/ps4-panel"
@@ -19,6 +20,8 @@ panel_files() {
     echo "644 server/files/etc/$path /etc/$path"
   done
   echo "644 server/files/etc/systemd/system/ps4-panel.service.in /etc/systemd/system/ps4-panel.service"
+  # systemd does not start a service that asks for a group that is not there.
+  ! has_graphics_group || echo "644 server/files/etc/systemd/system/ps4-panel.service.d/graphics.conf /etc/systemd/system/ps4-panel.service.d/graphics.conf"
   echo "644 server/files/etc/samba/smb.conf.in /etc/samba/smb.conf"
   [ "$PS4_TV_AUTOLOGIN" != yes ] || echo "644 server/files/etc/systemd/system/getty@tty1.service.d/ps4-autologin.conf.in /etc/systemd/system/getty@tty1.service.d/ps4-autologin.conf"
   [ -z "$PS4_KEYBOARD" ] || echo "644 make:keyboard_text /etc/default/keyboard"
@@ -30,6 +33,8 @@ panel_packages() {
 panel_notes() {
   echo "Services: ps4-panel, ps4-house-code, ps4-request and ps4-light-fan, enabled and started. smbd and avahi-daemon, enabled and restarted."
   echo "The panel listens on port 80 of the home network without encryption. Its user has no privileges."
+  if has_graphics_group; then echo "The panel may read the graphics chip (group render), to show how busy it is. Nothing else in /dev is open to it."
+  else echo "There is no group called render, so the statistics page will not show the graphics."; fi
   echo "One code is made on this console for the panel and the shared folder. $PS4_USER gets it as the password for Samba; if it had one already, it is replaced."
   echo "Shared folder: $PS4_SHARE_DIR, for $PS4_USER. Inside, if they are missing: $SHARED_FOLDERS. It is never deleted."
   echo "The TV shows the menu the next time that $PS4_USER signs in on it."
