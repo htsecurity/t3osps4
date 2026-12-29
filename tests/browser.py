@@ -27,7 +27,8 @@ class Phone:
             os.dup2(theirs, 3)
             os.dup2(back, 4)
         self.process = subprocess.Popen(
-            [program, "--headless", "--remote-debugging-pipe", "--no-first-run", f"--user-data-dir={folder}", "about:blank"],
+            [program, "--headless", "--remote-debugging-pipe", "--no-first-run", "--use-mock-keychain",   # or a Mac asks for a password
+             f"--user-data-dir={folder}", "about:blank"],
             preexec_fn=as_chrome_wants, pass_fds=(3, 4, theirs, back), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         os.close(theirs)
         os.close(back)
