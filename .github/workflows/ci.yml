@@ -1,0 +1,70 @@
+name: CI
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+env:
+  GITLEAKS_VERSION: 8.30.1
+  GITLEAKS_SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: server/panel/go.mod
+          cache: false
+      - run: make lint
+      - run: make test
+      # The invented disks of the tests cannot prove what a real kernel does with a read-only one.
+      - run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q dmsetup
+          make test-kernel
+      # On the disks of this machine, without changing anything.
+      - run: ./install.sh plan
+
+  # The panel for real, on a machine that is thrown away afterwards: packages, services, and back.
+  # Not the guard: these machines have a second disk in use.
+  install:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: server/panel/go.mod
+          cache: false
+      - run: echo "PS4_USER=$(id -un)" >config
+      - run: sudo env "PATH=$PATH" ./install.sh install panel --force-test
+      - run: sudo ps4-code >/dev/null   # it fails unless the panel accepts the new code
+      - run: test "$(curl -s -o /dev/null -w '%{http_code}' http://localhost/api/status)" = 401
+      - run: sudo ./install.sh remove panel
+      - run: |
+          test ! -e /etc/systemd/system/ps4-panel.service
+          test ! -e /var/lib/ps4-server
+          ! curl -fsS -m 5 http://localhost/health
+
+  secrets:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - run: |
+          curl -fsSL -o gitleaks.tar.gz "https://github.com/gitleaks/gitleaks/releases/download/v$GITLEAKS_VERSION/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          echo "$GITLEAKS_SHA256  gitleaks.tar.gz" | sha256sum --check
+          tar -xzf gitleaks.tar.gz -C "$RUNNER_TEMP" gitleaks
+          "$RUNNER_TEMP/gitleaks" git --no-banner --redact .
