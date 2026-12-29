@@ -1,6 +1,9 @@
 package main
 
 import (
+	"errors"
+	"fmt"
+	"log"
 	"os"
 	"path/filepath"
 	"sync"
@@ -20,6 +23,8 @@ const (
 type gpuMeter struct {
 	root string
 	open func(node string) (gpuRegister, error)
+
+	lastReason string // only for run
 
 	mutex       sync.Mutex
 	busy, total int
@@ -48,24 +53,41 @@ func findGPU(root string) (device, node string) {
 
 func (g *gpuMeter) run() {
 	for {
-		if _, node := findGPU(g.root); node != "" {
-			if register, err := g.open(node); err == nil {
-				g.count(register)
-				register.close()
-			}
-		}
+		g.explain(g.measure())
 		time.Sleep(gpuRetryAfter)
 	}
 }
 
-// count reads until the chip stops answering.
-func (g *gpuMeter) count(register gpuRegister) {
+// explain leaves the reason in the journal, once: the same one comes back every few seconds.
+func (g *gpuMeter) explain(problem error) {
+	if reason := problem.Error(); reason != g.lastReason {
+		g.lastReason = reason
+		log.Printf("graphics: %s", reason)
+	}
+}
+
+// measure counts until the chip stops answering, and returns why it did.
+func (g *gpuMeter) measure() error {
+	_, node := findGPU(g.root)
+	if node == "" {
+		return errors.New("there is no chip with the driver amdgpu")
+	}
+	register, err := g.open(node)
+	if err != nil {
+		return fmt.Errorf("open %s: %w", node, err)
+	}
+	defer register.close()
+	return fmt.Errorf("read the register: %w", g.count(register))
+}
+
+func (g *gpuMeter) count(register gpuRegister) error {
 	ticker := time.NewTicker(gpuReadEvery)
 	defer ticker.Stop()
-	for range ticker.C {
+	for {
+		<-ticker.C
 		value, err := register.read()
 		if err != nil {
-			return
+			return err
 		}
 		g.mutex.Lock()
 		g.busy += int(value >> gpuBusyBit & 1)

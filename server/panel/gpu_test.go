@@ -2,8 +2,11 @@ package main
 
 import (
 	"errors"
+	"log"
 	"os"
 	"path/filepath"
+	"strings"
+	"syscall"
 	"testing"
 )
 
@@ -65,6 +68,38 @@ func TestOnlyTheChipThatThisKnowsIsAsked(t *testing.T) {
 	device := addGPU(t, root, "renderD129", "amdgpu")
 	if gotDevice, node := findGPU(root); gotDevice != device || node != filepath.Join(root, "dev/dri/renderD129") {
 		t.Errorf("found %q, %q", gotDevice, node)
+	}
+}
+
+func TestTheJournalSaysOnceWhyThereIsNoMeasure(t *testing.T) {
+	var journal strings.Builder
+	log.SetOutput(&journal)
+	defer log.SetOutput(os.Stderr)
+	root := t.TempDir()
+	chip, refused := &fakeChip{}, error(syscall.EACCES)
+	meter := &gpuMeter{root: root, open: func(string) (gpuRegister, error) { return chip, refused }}
+	wantLines := func(when string, count int, last string) {
+		t.Helper()
+		lines := strings.Split(strings.TrimSpace(journal.String()), "\n")
+		if len(lines) != count || !strings.HasSuffix(lines[len(lines)-1], last) {
+			t.Errorf("%s, the journal says %q, want %d lines and the last one %q", when, lines, count, last)
+		}
+	}
+	twice := func() {
+		meter.explain(meter.measure())
+		meter.explain(meter.measure())
+	}
+
+	twice()
+	wantLines("without a chip", 1, "graphics: there is no chip with the driver amdgpu")
+	addGPU(t, root, "renderD128", "amdgpu")
+	twice()
+	wantLines("without permission", 2, "graphics: open "+root+"/dev/dri/renderD128: permission denied")
+	refused = nil
+	twice()
+	wantLines("when it does not answer", 3, "graphics: read the register: the chip has gone")
+	if !chip.closed {
+		t.Error("the file of the chip stays open")
 	}
 }
 
