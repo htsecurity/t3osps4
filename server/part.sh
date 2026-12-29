@@ -50,6 +50,14 @@ keyboard_text() {
   else printf 'XKBMODEL="pc105"\nXKBLAYOUT="%s"\nXKBVARIANT=""\nXKBOPTIONS=""\nBACKSPACE="guess"\n' "$PS4_KEYBOARD"; fi
 }
 
+# The console keeps a copy of the keyboard's map, and it has to follow the file, also when the file goes back.
+keyboard_now() { KEYBOARD_WAS=$(cat "$ROOT/etc/default/keyboard" 2>/dev/null || true); }
+keyboard_changed() {   # setupcon only compares dates, and a file that comes back brings its old one
+  [ "$KEYBOARD_WAS" = "$(cat "$ROOT/etc/default/keyboard" 2>/dev/null)" ] && return
+  [ ! -e "$ROOT/etc/default/keyboard" ] || touch "$ROOT/etc/default/keyboard"
+  run setupcon -k --save-only || true
+}
+
 panel_check() {
   local folder=$ROOT$PS4_SHARE_DIR
   [ ! -e "$folder" ] || [ -d "$folder" ] || stop "$PS4_SHARE_DIR is not a folder."
@@ -61,9 +69,11 @@ panel_before() {
   if ! is_installed panel; then
     remember smbd "$(ask systemctl is-enabled smbd.service || true)"
     remember avahi "$(ask systemctl is-enabled avahi-daemon.service || true)"
-    remember samba-user "$(ask pdbedit -L | grep -q "^$PS4_USER:" && echo there || echo missing)"
-    remember timezone "$(ask timedatectl show -p Timezone --value || true)"
+    remember samba-user "$(ask pdbedit -L | grep "^$PS4_USER:" >/dev/null && echo there || echo missing)"
   fi
+  # Noted when it is changed, which can be in a repetition: the settings of the last installation may not have it any more.
+  [ -z "$PS4_TIMEZONE" ] || remember timezone "$(ask timedatectl show -p Timezone --value || true)"
+  keyboard_now
   if [ ! -d "$ROOT$PS4_SHARE_DIR" ]; then run install -d -m 775 -o "$PS4_USER" -g "$USER_GROUP" "$PS4_SHARE_DIR"; fi
   for name in $SHARED_FOLDERS; do
     [ -d "$ROOT$PS4_SHARE_DIR/$name" ] || run install -d -m 775 -o "$PS4_USER" -g "$USER_GROUP" "$PS4_SHARE_DIR/$name"
@@ -72,7 +82,7 @@ panel_before() {
 panel_start() {
   local try
   [ -z "$PS4_TIMEZONE" ] || run timedatectl set-timezone "$PS4_TIMEZONE"
-  [ -z "$PS4_KEYBOARD" ] || run setupcon -k --save-only || true
+  keyboard_changed
   run sysctl -q -e -p /etc/sysctl.d/80-ps4-tv.conf
   run systemctl daemon-reload
   run systemctl enable -q ps4-house-code.service ps4-panel.service ps4-request.path ps4-light-fan.service smbd.service avahi-daemon.service
@@ -87,6 +97,7 @@ panel_start() {
 }
 
 panel_stop() {
+  keyboard_now
   run systemctl disable -q --now ps4-panel.service ps4-request.path ps4-light-fan.service ps4-house-code.service
 }
 panel_after() {
@@ -96,8 +107,8 @@ panel_after() {
   elif [ "$user" = there ]; then echo "   The Samba password of $PS4_USER was changed to the code of the house, and the old one cannot come back. Set yours again: sudo smbpasswd $PS4_USER"; fi
   if [ "$smbd" = enabled ]; then run systemctl restart smbd.service || true; else run systemctl disable -q --now smbd.service || true; fi
   if [ "$avahi" = enabled ]; then run systemctl restart avahi-daemon.service || true; else run systemctl disable -q --now avahi-daemon.service avahi-daemon.socket || true; fi
-  [ -z "$timezone" ] || [ -z "$PS4_TIMEZONE" ] || run timedatectl set-timezone "$timezone"
-  [ -z "$PS4_KEYBOARD" ] || run setupcon -k --save-only || true
+  [ -z "$timezone" ] || run timedatectl set-timezone "$timezone"
+  keyboard_changed
   run systemctl daemon-reload
   run rm -rf /var/lib/private/ps4-panel /var/lib/ps4-panel   # who had entered
   rm -f "$STATE/house-code" "$STATE/light" "$STATE/fan"

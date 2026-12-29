@@ -248,6 +248,34 @@ class InstallTest(unittest.TestCase):
                 write(self.root / "var/lib/ps4-server/before/avahi", f"{before}\n")
                 self.assertIn(f"not run: systemctl {order}\n", self.good("remove", "panel"))
 
+    def test_the_time_zone_and_the_keyboard_go_back_although_the_settings_changed_meanwhile(self):
+        """Seen on a virtual machine: with a later config that did not name them, both stayed changed."""
+        apply = "not run: setupcon -k --save-only"
+        write(self.root / "etc/default/keyboard", 'XKBLAYOUT="us"\n')
+        self.config.write_text("PS4_TIMEZONE=Europe/London\nPS4_KEYBOARD=gb\n")
+        self.assertIn(apply, self.good("install", "panel"))
+        self.assertNotIn(apply, self.good("install", "panel"))   # nothing new
+        write(self.root / "var/lib/ps4-server/before/timezone", "Etc/UTC\n")
+        self.config.write_text("PS4_TIMEZONE=\nPS4_KEYBOARD=\n")
+        for kept in (self.root / "var/lib/ps4-server/originals").rglob("keyboard"):
+            os.utime(kept, (1, 1))
+        self.assertIn(apply, self.good("install", "panel"))
+        # setupcon keeps the old map if the settings are older than it.
+        self.assertGreater((self.root / "etc/default/keyboard").stat().st_mtime, 1_000_000)
+        self.assertEqual((self.root / "etc/default/keyboard").read_text(), 'XKBLAYOUT="us"\n')
+        self.assertIn("not run: timedatectl set-timezone Etc/UTC", self.good("remove", "panel"))
+        self.assertNotIn("set-timezone", self.good("install", "panel") + self.good("remove", "panel"))
+
+    def test_removing_says_when_the_start_up_files_still_have_copies(self):
+        """Seen on a virtual machine: Ubuntu copies settings into its start-up files, and they came back at each start."""
+        write(self.root / "boot/initrd.img-7.0.0-1-generic", "")
+        others = "seq 1 200000"   # a list as long as the real one, or a pipe that closes early is not noticed
+        for listed, said in (("etc/sysctl.d/95-ps4-memory.conf", True), ("etc/udev/rules.d/61-ps4-disk-guard.rules", True), ("usr/lib/tps40422.ko", False)):
+            with self.subTest(listed):
+                write(self.bin / "lsinitrd", f"#!/bin/sh\necho '-rw-r--r-- 1 root root 96 {listed}'\n{others}\n", 0o755)
+                self.good("install", "tuning")
+                self.assertEqual("update-initramfs -u -k all" in self.good("remove", "tuning"), said)
+
     def test_a_samba_password_that_was_replaced_is_not_forgotten_in_silence(self):
         self.assertIn("if it had one already, it is replaced", self.good("plan", "panel"))
         for before, said, order in (("there", True, False), ("missing", False, True)):

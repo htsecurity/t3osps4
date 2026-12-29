@@ -170,6 +170,19 @@ install_parts() {
   done
 }
 
+# A new kernel of Ubuntu makes its start-up files with copies of what is in /etc then. After a removal those copies would
+# still set the old values at every start. A PS4 does not have these files: Linux comes from the console's own loader.
+old_start_up_files() {
+  local image
+  for image in "$ROOT"/boot/initrd.img-*; do
+    # Not "grep -q": it would stop reading, and with pipefail that counts as nothing found.
+    if [ -e "$image" ] && lsinitrd "$image" 2>/dev/null | grep -E ' etc/(sysctl\.d|tmpfiles\.d|udev/rules\.d)/([0-9]+-)?ps4-' >/dev/null; then
+      echo "The start-up files in /boot have copies of some settings that you have removed. To take them out: sudo update-initramfs -u -k all"
+      return
+    fi
+  done
+}
+
 remove_parts() {
   local part
   for part in $ASKED; do is_installed "$part" || stop "$part is not installed."; done
@@ -182,6 +195,7 @@ remove_parts() {
     "${part}_after"
     echo "   Removed. The packages of Ubuntu stay."
   done
+  old_start_up_files
   find "$STATE" -depth -type d -empty -delete
   for part in $PARTS; do ! is_installed "$part" || return 0; done
   rm -f "$ROOT/etc/ps4-server/config"
