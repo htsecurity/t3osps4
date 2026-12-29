@@ -30,7 +30,7 @@ panel_packages() {
 panel_notes() {
   echo "Services: ps4-panel, ps4-house-code, ps4-request and ps4-light-fan, enabled and started. smbd and avahi-daemon, enabled and restarted."
   echo "The panel listens on port 80 of the home network without encryption. Its user has no privileges."
-  echo "One code is made on this console for the panel and the shared folder. $PS4_USER gets it as the password for Samba."
+  echo "One code is made on this console for the panel and the shared folder. $PS4_USER gets it as the password for Samba; if it had one already, it is replaced."
   echo "Shared folder: $PS4_SHARE_DIR, for $PS4_USER. Inside, if they are missing: $SHARED_FOLDERS. It is never deleted."
   echo "The TV shows the menu the next time that $PS4_USER signs in on it."
   [ -z "$PS4_TIMEZONE" ] || echo "Time zone: $PS4_TIMEZONE."
@@ -42,7 +42,7 @@ panel_notes() {
 build_panel() {
   go_is_enough || stop "the panel needs Go $GO_NEEDED or newer to be built."
   (cd "$HERE/server/panel" && env GOOS=linux GOARCH=amd64 GOAMD64=v1 CGO_ENABLED=0 GOTOOLCHAIN=local GOPROXY=off GOFLAGS=-mod=readonly GOCACHE="$WORK/go" \
-    go build -trimpath -ldflags='-s -w' -o "$WORK/ps4-panel" .) && cat "$WORK/ps4-panel"
+    go build -buildvcs=false -trimpath -ldflags='-s -w' -o "$WORK/ps4-panel" .) && cat "$WORK/ps4-panel"
 }
 keyboard_text() {
   local now=$ROOT/etc/default/keyboard
@@ -60,6 +60,7 @@ panel_before() {
   local name
   if ! is_installed panel; then
     remember smbd "$(ask systemctl is-enabled smbd.service || true)"
+    remember avahi "$(ask systemctl is-enabled avahi-daemon.service || true)"
     remember samba-user "$(ask pdbedit -L | grep -q "^$PS4_USER:" && echo there || echo missing)"
     remember timezone "$(ask timedatectl show -p Timezone --value || true)"
   fi
@@ -89,13 +90,16 @@ panel_stop() {
   run systemctl disable -q --now ps4-panel.service ps4-request.path ps4-light-fan.service ps4-house-code.service
 }
 panel_after() {
-  local smbd user timezone
-  smbd=$(recall smbd) user=$(recall samba-user) timezone=$(recall timezone)
-  if [ "$user" = missing ]; then run smbpasswd -x "$PS4_USER" || true; fi
+  local smbd avahi user timezone
+  smbd=$(recall smbd) avahi=$(recall avahi) user=$(recall samba-user) timezone=$(recall timezone)
+  if [ "$user" = missing ]; then run smbpasswd -x "$PS4_USER" || true
+  elif [ "$user" = there ]; then echo "   The Samba password of $PS4_USER was changed to the code of the house, and the old one cannot come back. Set yours again: sudo smbpasswd $PS4_USER"; fi
   if [ "$smbd" = enabled ]; then run systemctl restart smbd.service || true; else run systemctl disable -q --now smbd.service || true; fi
+  if [ "$avahi" = enabled ]; then run systemctl restart avahi-daemon.service || true; else run systemctl disable -q --now avahi-daemon.service avahi-daemon.socket || true; fi
   [ -z "$timezone" ] || [ -z "$PS4_TIMEZONE" ] || run timedatectl set-timezone "$timezone"
   [ -z "$PS4_KEYBOARD" ] || run setupcon -k --save-only || true
   run systemctl daemon-reload
+  run rm -rf /var/lib/private/ps4-panel /var/lib/ps4-panel   # who had entered
   rm -f "$STATE/house-code" "$STATE/light" "$STATE/fan"
   echo "   $PS4_SHARE_DIR and what is inside stay where they are"
 }

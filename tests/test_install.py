@@ -27,10 +27,10 @@ class InstallTest(unittest.TestCase):
             fake_command(self.bin, "sha256sum", 'exec shasum -a 256 "$@"')
         self.config = write(self.temporary / "config", "")
 
-    def install(self, *words, force=True, root=True, config=True):
+    def install(self, *words, force=True, root=True, config=True, answer="yes\n"):
         extra = [*(["--config", str(self.config)] if config else []), *(["--force-test"] if force else []), *(["--root", str(self.root)] if root else [])]
         environment = {**os.environ, "PATH": f"{self.bin}:{os.environ['PATH']}"}
-        done = subprocess.run([REPO / "install.sh", *extra, *words], capture_output=True, text=True, env=environment)
+        done = subprocess.run([REPO / "install.sh", *extra, *words], input=answer, capture_output=True, text=True, env=environment)
         return done.returncode, done.stdout, done.stderr
 
     def good(self, *words, **options):
@@ -74,6 +74,7 @@ class InstallTest(unittest.TestCase):
 
     # Where it refuses
 
+    @unittest.skipIf(os.geteuid() == 0, "it would have the right to go on")
     def test_it_refuses_a_computer_that_is_not_a_ps4(self):
         for words in (["install", "guard"], ["install", "panel", "agents"]):
             code, _, error = self.install(*words, force=False, root=False)
@@ -133,6 +134,7 @@ class InstallTest(unittest.TestCase):
         self.assertIn(b"Projects go in `/work`", files["/etc/t3os/AGENTS.md"])
         self.assertEqual(files["/etc/t3os/AGENTS.md"], files["/etc/claude-code/CLAUDE.md"])
         self.assertIn(b"PS4_USER='someone'\n", files["/etc/ps4-server/config"])
+        self.assertIn(b"PS4_SHARE_SCREENS='no'\n", files["/etc/ps4-server/config"])
         self.assertIn("not run: timedatectl set-timezone Europe/London", out)
         for path, text in files.items():
             if not path.endswith(".ttf"):
@@ -230,6 +232,27 @@ class InstallTest(unittest.TestCase):
         self.assertFalse((self.root / "var/lib/ps4-server").exists())
         self.assertFalse((self.root / "etc/ps4-server").exists())
 
+    def test_the_services_of_others_stay_as_they_were(self):
+        for before, order in (("enabled", "restart avahi-daemon.service"), ("disabled", "disable -q --now avahi-daemon.service avahi-daemon.socket")):
+            with self.subTest(before):
+                self.good("install", "panel")
+                write(self.root / "var/lib/ps4-server/before/avahi", f"{before}\n")
+                self.assertIn(f"not run: systemctl {order}\n", self.good("remove", "panel"))
+
+    def test_a_samba_password_that_was_replaced_is_not_forgotten_in_silence(self):
+        self.assertIn("if it had one already, it is replaced", self.good("plan", "panel"))
+        for before, said, order in (("there", True, False), ("missing", False, True)):
+            with self.subTest(before):
+                self.good("install", "panel")
+                write(self.root / "var/lib/ps4-server/before/samba-user", f"{before}\n")
+                out = self.good("remove", "panel")
+                self.assertEqual("the old one cannot come back" in out, said)
+                self.assertEqual("not run: smbpasswd -x" in out, order)
+
+    def test_removing_the_panel_forgets_who_had_entered(self):
+        self.good("install", "panel")
+        self.assertIn("not run: rm -rf /var/lib/private/ps4-panel /var/lib/ps4-panel\n", self.good("remove", "panel"))
+
     def test_half_an_installation_can_be_removed(self):
         smb = write(self.root / "etc/samba/smb.conf", "[global]\n")
         write(self.root / "etc/avahi", "a file where the folder should be\n")
@@ -239,6 +262,56 @@ class InstallTest(unittest.TestCase):
         self.assertEqual(set(self.tree()), {"/etc/samba/smb.conf", "/etc/avahi"})
 
     # The guard and the agents
+
+    def check_guard(self, path, answers=""):
+        """guard_check as in a real console, with an invented guard that answers with these words."""
+        script = f"set -euo pipefail; ROOT='' WORK='{self.temporary}' HERE='{self.temporary}'\n" \
+                 "stop() { echo \"$*\" >&2; exit 1; }; writable_disks_text() { :; }\n" \
+                 f". '{REPO}/disk-guard/part.sh'\nguard_check"
+        write(self.temporary / "disk-guard/ps4-disk-guard", f"import sys\n{answers}\n")
+        done = subprocess.run(["/bin/bash", "-c", script], capture_output=True, text=True, env={"PATH": path})
+        self.assertEqual(done.stdout, "")
+        return done.returncode, done.stderr
+
+    def test_without_python_it_says_how_to_get_it(self):
+        empty = self.temporary / "empty"
+        empty.mkdir()
+        code, error = self.check_guard(str(empty))
+        self.assertEqual(code, 1)
+        self.assertIn("sudo apt-get install python3", error)
+
+    def test_a_disk_that_could_not_be_checked_is_not_the_same_as_a_bad_one(self):
+        path = os.environ["PATH"]
+        self.assertEqual(self.check_guard(path), (0, ""))
+        for order, words in (("check-list", "cannot have the console's own disk"), ("check-fstab", "the next start of Linux could stop half way")):
+            with self.subTest(order):
+                code, error = self.check_guard(path, f"if sys.argv[1] == '{order}': print('/dev/sda1 on /x'); sys.exit(1)")
+                self.assertEqual(code, 1)
+                self.assertIn(words, error)
+                self.assertIn("\n/dev/sda1 on /x\n", error)
+                code, error = self.check_guard(path, f"if sys.argv[1] == '{order}': sys.exit(3)")
+                self.assertEqual(code, 1)
+                self.assertIn("could not be checked", error)
+                self.assertNotIn(words, error)
+
+    def test_the_agents_are_not_installed_without_a_clear_yes(self):
+        for answer in ("", "\n", "y\n", "no\n"):
+            with self.subTest(answer):
+                code, out, error = self.install("install", "guard", "agents", answer=answer)
+                self.assertEqual(code, 1)
+                self.assertIn("an agent that works in a sandbox can leave it", out)
+                self.assertIn("Nothing has been changed", error)
+                self.assertEqual(self.tree(), {})
+        self.good("install", "agents")
+        self.assertNotIn("Type yes", self.good("install", "agents", answer=""))   # it was accepted already
+        self.good("install", "guard", "panel", "tuning", answer="")
+
+    def test_the_plan_says_what_the_agents_open(self):
+        out = self.good("plan", "agents")
+        self.assertIn("an agent that works in a sandbox can leave it", out)
+        self.assertIn("They are not shared with Tailscale", out)
+        self.config.write_text("PS4_SHARE_SCREENS=yes\n")
+        self.assertIn("every device in your tailnet can reach the screens", self.good("plan", "agents"))
 
     def test_the_agents_bring_the_guard_and_it_goes_first(self):
         out = self.good("install", "agents")

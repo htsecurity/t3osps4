@@ -7,7 +7,7 @@
 #   sudo ./install.sh install PART...       does what the plan says. It can be repeated
 #   sudo ./install.sh remove PART...        takes it away, and puts back what was there before
 #
-#   guard    every disk that does not hold this Linux becomes read-only
+#   guard    every disk that does not hold this Linux becomes read-only, except removable USB sticks
 #   panel    light, fan, state and off button from the phone; TV menu; shared folder
 #   agents   private screens for Claude Code and Codex, and their guide. It needs "guard", and brings it
 #   tuning   memory and priority settings, measured on one console
