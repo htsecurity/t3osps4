@@ -1,0 +1,10 @@
+# As root, because both programs are installed for the whole system.
+[Unit]
+Description=PS4: update Codex and Claude Code to their latest releases
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/t3os-update-agents
+TimeoutStartSec=15min
