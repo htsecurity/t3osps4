@@ -495,6 +495,7 @@ class DiskGuardTest(unittest.TestCase):
         self.assertIn("ExecStart=/usr/local/sbin/ps4-disk-guard apply", unit)
         rules = (REPO / "disk-guard/61-ps4-disk-guard.rules").read_text()
         self.assertIn('RUN+="/usr/local/sbin/ps4-disk-guard apply"', rules)
+        self.assertIn('TEST!="/usr/local/sbin/ps4-disk-guard", GOTO="ps4_disk_guard_end"', rules)   # a copy of it in the start-up files
 
 
 if __name__ == "__main__":

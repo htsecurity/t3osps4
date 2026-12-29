@@ -41,7 +41,7 @@ panel_notes() {
 # Nothing is downloaded: the panel only uses Go's own library.
 build_panel() {
   go_is_enough || stop "the panel needs Go $GO_NEEDED or newer to be built."
-  (cd "$HERE/server/panel" && env GOOS=linux GOARCH=amd64 GOAMD64=v1 CGO_ENABLED=0 GOTOOLCHAIN=local GOPROXY=off GOFLAGS=-mod=readonly GOCACHE="$WORK/go" \
+  (cd "$HERE/server/panel" && env GOOS=linux GOARCH="$(processor)" GOAMD64=v1 CGO_ENABLED=0 GOTOOLCHAIN=local GOPROXY=off GOFLAGS=-mod=readonly GOCACHE="$WORK/go" \
     go build -buildvcs=false -trimpath -ldflags='-s -w' -o "$WORK/ps4-panel" .) && cat "$WORK/ps4-panel"
 }
 keyboard_text() {

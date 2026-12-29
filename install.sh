@@ -39,6 +39,9 @@ run() { if [ -n "$ROOT" ]; then echo "   not run: $*"; else "$@"; fi; }
 ask() { [ -n "$ROOT" ] || "$@" 2>/dev/null; }
 as_user() { runuser -u "$PS4_USER" -- env HOME="$USER_HOME" USER="$PS4_USER" XDG_RUNTIME_DIR="/run/user/$USER_ID" PATH="$USER_HOME/.local/bin:/usr/local/bin:/usr/bin:/bin" "$@"; }
 
+# A PS4 is always amd64. The other one is for trying this with --force-test on a virtual machine.
+processor() { case "$(uname -s) $(uname -m)" in "Linux aarch64") echo arm64 ;; *) echo amd64 ;; esac; }
+
 while [ $# -gt 0 ]; do
   case $1 in
     --config) [ $# -gt 1 ] || usage; CONFIG_FILE=$2; shift ;;

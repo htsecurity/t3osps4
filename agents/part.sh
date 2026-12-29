@@ -3,7 +3,7 @@
 # The look of Openbox (openbox_text) and the way Chrome is installed come from t3os-desktop-setup of t3os.
 
 SCREENS="t3os-display.service t3os-wm.service t3os-panel.service t3os-spaced.service"
-CHROME=https://dl.google.com/linux/direct/google-chrome-stable_current_amd64.deb
+CHROME=https://dl.google.com/linux/direct/google-chrome-stable_current_$(processor).deb
 
 agents_about() { echo "Claude Code and Codex, a private screen for each session, their updates and their guide"; }
 agents_danger() { echo "With this part, an agent that works in a sandbox can leave it, and do anything that $PS4_USER can do. If $PS4_USER uses sudo without a password, that is everything."; }

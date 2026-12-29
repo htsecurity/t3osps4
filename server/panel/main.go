@@ -8,7 +8,9 @@ import (
 	"errors"
 	"flag"
 	"log"
+	"net"
 	"net/http"
+	"net/netip"
 	"os"
 	"os/signal"
 	"path/filepath"
@@ -80,6 +82,15 @@ func defaultSessionsFile() string {
 	return ""
 }
 
+// networkOf takes "0.0.0.0" at its word. For Go it also means every IPv6 address, and those of a
+// home are often reachable from the whole internet, because no router hides them.
+func networkOf(listen string) string {
+	if address, err := netip.ParseAddrPort(listen); err == nil && address.Addr().Is4() {
+		return "tcp4"
+	}
+	return "tcp"
+}
+
 func serve(listen string, handler http.Handler) error {
 	server := &http.Server{
 		Addr:              listen,
@@ -93,8 +104,12 @@ func serve(listen string, handler http.Handler) error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
+	listener, err := net.Listen(networkOf(listen), listen)
+	if err != nil {
+		return err
+	}
 	failed := make(chan error, 1)
-	go func() { failed <- server.ListenAndServe() }()
+	go func() { failed <- server.Serve(listener) }()
 	log.Printf("ps4-panel: starting on %s", listen)
 
 	select {

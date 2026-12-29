@@ -72,6 +72,15 @@ class InstallTest(unittest.TestCase):
         self.good("install", "panel")
         self.assertRegex(self.good("plan", "panel"), r"= /etc/samba/smb.conf ")
 
+    def test_the_panel_is_for_the_processor_of_this_computer(self):
+        fake_command(self.bin, "go", 'case "$*" in "env GOVERSION") echo go1.99.0 ;;\n'
+                     '*) while [ "$1" != -o ]; do shift; done; echo "$GOOS $GOARCH $GOAMD64" >"$2" ;; esac')
+        for kernel, machine, wanted in (("Linux", "x86_64", "amd64"), ("Linux", "aarch64", "arm64"), ("Darwin", "arm64", "amd64")):
+            with self.subTest(machine):
+                fake_command(self.bin, "uname", f'case $1 in -s) echo {kernel} ;; *) echo {machine} ;; esac')
+                self.good("install", "panel")
+                self.assertEqual((self.root / "usr/local/bin/ps4-panel").read_text(), f"linux {wanted} v1\n")
+
     # Where it refuses
 
     @unittest.skipIf(os.geteuid() == 0, "it would have the right to go on")
