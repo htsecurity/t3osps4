@@ -1,0 +1,10 @@
+__pycache__/
+*.pyc
+/build/
+.env
+.env.*
+!.env.example
+*.key
+*.pem
+id_*
+.DS_Store
