@@ -26,6 +26,16 @@ def run(*command):
     return subprocess.run(command, check=True, capture_output=True, text=True).stdout.strip()
 
 
+def run_when_free(*command):
+    """udev looks at every new device for a moment, and meanwhile it is in use."""
+    until = time.monotonic() + SECONDS
+    while subprocess.run(command, capture_output=True).returncode != 0:
+        if time.monotonic() > until:
+            run(*command)   # this one says why
+            return
+        time.sleep(0.1)
+
+
 @unittest.skipUnless(ASKED and sys.platform == "linux" and os.geteuid() == 0, "needs root on Linux and PS4_KERNEL_TESTS=1")
 class KernelTest(unittest.TestCase):
     """A disk (loop), a map that covers a piece of it, and a file system on the map: the layout of
@@ -52,7 +62,9 @@ class KernelTest(unittest.TestCase):
         return device
 
     def close_loop(self, device):
-        """While udev is still looking at it, the kernel only notes the order, and what is under it stays in use."""
+        """While udev is still looking at it, the kernel only notes the order, and what is under it stays
+        in use. The flag goes first: the kernel keeps it for the next file that gets this loop device."""
+        self.system.set_read_only(os.path.basename(device), False)
         run("losetup", "--detach", device)
         file = pathlib.Path(f"/sys/class/block/{os.path.basename(device)}/loop/backing_file")
         until = time.monotonic() + SECONDS
@@ -62,7 +74,7 @@ class KernelTest(unittest.TestCase):
     def mount(self, device):
         folder = pathlib.Path(tempfile.mkdtemp(dir=self.folder))
         run("mount", device, str(folder))
-        self.addCleanup(run, "umount", str(folder))
+        self.addCleanup(run_when_free, "umount", str(folder))
         return folder
 
     def write_first_sector(self, device):
@@ -118,10 +130,10 @@ class KernelTest(unittest.TestCase):
 
     def test_partitions_follow_their_disk(self):
         disk = self.loop_device(self.folder / "parted", SIZE)
-        # partx tells the kernel. Without --no-reread, sfdisk stops if udev is still looking at the new disk.
+        # partx tells the kernel. sfdisk would stop if udev is looking at the disk.
         subprocess.run(["sfdisk", "-q", "--no-reread", "--no-tell-kernel", disk], input=",16M\n,16M\n", text=True, check=True, capture_output=True)
         run("partx", "--update", disk)
-        self.addCleanup(run, "partx", "--delete", disk)
+        self.addCleanup(run_when_free, "partx", "--delete", disk)
         name = os.path.basename(disk)
         deadline = time.monotonic() + SECONDS
         while len(self.system.partitions(name)) < 2 and time.monotonic() < deadline:
