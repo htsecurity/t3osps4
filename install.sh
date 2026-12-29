@@ -97,11 +97,15 @@ missing_packages() {   # PACKAGE...
   done
 }
 install_packages() {
-  local missing
+  local missing half=("$ROOT"/var/lib/dpkg/updates/[0-9]*)
+  export DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=l
+  if [ -e "${half[0]}" ]; then   # Ubuntu installs nothing else until this is done
+    echo "   Finishing the packages of Ubuntu that a cut left half installed"
+    run dpkg --configure -a
+  fi
   missing=$(missing_packages "$@")
   [ -n "$missing" ] || return 0
   echo "   Packages from Ubuntu: $missing"
-  export DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=l
   run apt-get update -q
   # shellcheck disable=SC2086 # one word for each package
   run apt-get install -y -q --no-install-recommends -o DPkg::Lock::Timeout=600 $missing
@@ -173,13 +177,14 @@ install_parts() {
 # A new kernel of Ubuntu makes its start-up files with copies of what is in /etc then. After a removal those copies would
 # still set the old values at every start. A PS4 does not have these files: Linux comes from the console's own loader.
 old_start_up_files() {
-  local image
+  local image copy
   for image in "$ROOT"/boot/initrd.img-*; do
-    # Not "grep -q": it would stop reading, and with pipefail that counts as nothing found.
-    if [ -e "$image" ] && lsinitrd "$image" 2>/dev/null | grep -E ' etc/(sysctl\.d|tmpfiles\.d|udev/rules\.d)/([0-9]+-)?ps4-' >/dev/null; then
+    [ -e "$image" ] || continue
+    for copy in $(lsinitrd "$image" 2>/dev/null | grep -oE ' etc/(sysctl\.d|tmpfiles\.d|udev/rules\.d)/([0-9]+-)?ps4-[^ ]+'); do
+      [ ! -e "$ROOT/$copy" ] || continue   # of a part that is still installed
       echo "The start-up files in /boot have copies of some settings that you have removed. To take them out: sudo update-initramfs -u -k all"
       return
-    fi
+    done
   done
 }
 
@@ -196,6 +201,7 @@ remove_parts() {
     echo "   Removed. The packages of Ubuntu stay."
   done
   old_start_up_files
+  find "$STATE" -type f -name '*.new' -delete   # of a power cut
   find "$STATE" -depth -type d -empty -delete
   for part in $PARTS; do ! is_installed "$part" || return 0; done
   rm -f "$ROOT/etc/ps4-server/config"

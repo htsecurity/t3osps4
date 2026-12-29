@@ -6,6 +6,7 @@ import shutil
 import subprocess
 import tempfile
 import unittest
+from unittest import mock
 
 from tests.helpers import REPO, fake_command, missing, mode_of, write
 
@@ -266,12 +267,55 @@ class InstallTest(unittest.TestCase):
         self.assertIn("not run: timedatectl set-timezone Etc/UTC", self.good("remove", "panel"))
         self.assertNotIn("set-timezone", self.good("install", "panel") + self.good("remove", "panel"))
 
+    def test_the_running_kernel_goes_back_too(self):
+        """Seen on a virtual machine: without the file, Ubuntu's protection stayed off until the next start."""
+        before = {"kernel/apparmor_restrict_unprivileged_userns": "1", "fs/inotify/max_user_instances": "128", "kernel/printk": "4\t4\t1\t7"}
+        values = {self.root / "proc/sys" / path: value for path, value in before.items()}
+        for path, value in values.items():
+            write(path, value + "\n")
+        self.good("install", "panel", "agents")
+        for path in values:   # what sysctl does
+            path.write_text("0\n")
+        self.good("install", "panel", "agents")   # a repetition does not note the new ones
+        self.good("remove", "panel", "agents")
+        self.assertEqual({path: path.read_text().strip() for path in values}, values)
+
+    def test_packages_that_a_cut_left_half_installed_are_finished_first(self):
+        """Seen on a virtual machine: without this, apt refuses everything."""
+        order = "not run: dpkg --configure -a"
+        self.assertNotIn(order, self.good("install", "panel"))
+        write(self.root / "var/lib/dpkg/updates/0001", "")
+        out = self.good("install", "panel")
+        self.assertLess(out.index(order), out.index("not run: apt-get update"))
+
+    def test_nothing_is_left_of_a_file_that_did_not_fit(self):
+        """Seen on a virtual machine with a full disk, and what a power cut would leave."""
+        fake_command(self.bin, "install", 'for last; do :; done; case $last in *smb.conf.new) echo half >"$last"; exit 1 ;; esac; exec /usr/bin/install "$@"')
+        self.assertEqual(self.install("install", "panel")[0], 1)
+        self.assertEqual([p for p in self.root.rglob("*.new")], [])
+        (self.bin / "install").unlink()
+        write(self.root / "etc/samba/smb.conf.new", "half")
+        write(self.root / "var/lib/ps4-server/installed/panel.new", "half")
+        self.good("remove", "panel")
+        self.assertEqual(self.tree(), {})
+
+    def test_go_writes_nothing_in_the_home_of_who_installs(self):
+        home = self.temporary / "home"
+        home.mkdir()
+        fake_command(self.bin, "go", 'mkdir -p "$HOME/go" "${XDG_CONFIG_HOME:-$HOME/.config}/go"; case "$*" in "env GOVERSION") echo go1.99.0 ;;\n'
+                     '*) while [ "$1" != -o ]; do shift; done; echo "a panel" >"$2" ;; esac')
+        with mock.patch.dict(os.environ, {"HOME": str(home), "XDG_CONFIG_HOME": str(home)}):
+            self.good("plan", "panel")
+            self.good("install", "panel")
+        self.assertEqual(list(home.iterdir()), [])
+
     def test_removing_says_when_the_start_up_files_still_have_copies(self):
         """Seen on a virtual machine: Ubuntu copies settings into its start-up files, and they came back at each start."""
         write(self.root / "boot/initrd.img-7.0.0-1-generic", "")
         others = "seq 1 200000"   # a list as long as the real one, or a pipe that closes early is not noticed
-        for listed, said in (("etc/sysctl.d/95-ps4-memory.conf", True), ("etc/udev/rules.d/61-ps4-disk-guard.rules", True), ("usr/lib/tps40422.ko", False)):
+        for listed, said in (("etc/sysctl.d/95-ps4-memory.conf", True), ("etc/udev/rules.d/61-ps4-disk-guard.rules", True), ("usr/lib/tps40422.ko", False), ("etc/udev/rules.d/62-ps4-other.rules", False)):
             with self.subTest(listed):
+                write(self.root / "etc/udev/rules.d/62-ps4-other.rules", "of a part that is still installed\n")
                 write(self.bin / "lsinitrd", f"#!/bin/sh\necho '-rw-r--r-- 1 root root 96 {listed}'\n{others}\n", 0o755)
                 self.good("install", "tuning")
                 self.assertEqual("update-initramfs -u -k all" in self.good("remove", "tuning"), said)
@@ -282,9 +326,16 @@ class InstallTest(unittest.TestCase):
             with self.subTest(before):
                 self.good("install", "panel")
                 write(self.root / "var/lib/ps4-server/before/samba-user", f"{before}\n")
+                write(self.root / "var/lib/ps4-server/house-code", "fake-0001-0001\n")
                 out = self.good("remove", "panel")
                 self.assertEqual("the old one cannot come back" in out, said)
                 self.assertEqual("not run: smbpasswd -x" in out, order)
+
+    def test_a_samba_password_that_was_not_replaced_yet_is_not_said_to_be_lost(self):
+        """Seen on a virtual machine: a Ctrl-C while the panel was being built."""
+        self.good("install", "panel")
+        write(self.root / "var/lib/ps4-server/before/samba-user", "there\n")
+        self.assertNotIn("the old one cannot come back", self.good("remove", "panel"))
 
     def test_removing_the_panel_forgets_who_had_entered(self):
         self.good("install", "panel")

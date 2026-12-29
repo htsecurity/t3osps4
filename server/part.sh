@@ -4,7 +4,9 @@
 GO_NEEDED=1.26   # server/panel/go.mod
 SHARED_FOLDERS="Movies Series Music Photos Documents"
 
-go_is_enough() { local have; have=$(go env GOVERSION 2>/dev/null) || return; [ "$(printf '%s\n' "$GO_NEEDED" "${have#go}" | sort -V | head -n 1)" = "$GO_NEEDED" ]; }
+# Go writes notes of its own in the home of who runs it.
+go_apart() { env HOME="$WORK/home" XDG_CONFIG_HOME="$WORK/home" XDG_CACHE_HOME="$WORK/home" go "$@"; }
+go_is_enough() { local have; have=$(go_apart env GOVERSION 2>/dev/null) || return; [ "$(printf '%s\n' "$GO_NEEDED" "${have#go}" | sort -V | head -n 1)" = "$GO_NEEDED" ]; }
 
 panel_about() { echo "phone panel, light and fan, codes, TV menu and shared folder"; }
 panel_files() {
@@ -41,8 +43,8 @@ panel_notes() {
 # Nothing is downloaded: the panel only uses Go's own library.
 build_panel() {
   go_is_enough || stop "the panel needs Go $GO_NEEDED or newer to be built."
-  (cd "$HERE/server/panel" && env GOOS=linux GOARCH="$(processor)" GOAMD64=v1 CGO_ENABLED=0 GOTOOLCHAIN=local GOPROXY=off GOFLAGS=-mod=readonly GOCACHE="$WORK/go" \
-    go build -buildvcs=false -trimpath -ldflags='-s -w' -o "$WORK/ps4-panel" .) && cat "$WORK/ps4-panel"
+  (cd "$HERE/server/panel" && export GOOS=linux GOAMD64=v1 CGO_ENABLED=0 GOTOOLCHAIN=local GOPROXY=off GOFLAGS=-mod=readonly GOCACHE="$WORK/go" \
+    && GOARCH=$(processor) go_apart build -buildvcs=false -trimpath -ldflags='-s -w' -o "$WORK/ps4-panel" .) && cat "$WORK/ps4-panel"
 }
 keyboard_text() {
   local now=$ROOT/etc/default/keyboard
@@ -71,6 +73,7 @@ panel_before() {
     remember avahi "$(ask systemctl is-enabled avahi-daemon.service || true)"
     remember samba-user "$(ask pdbedit -L | grep "^$PS4_USER:" >/dev/null && echo there || echo missing)"
   fi
+  is_installed panel || remember_kernel panel server/files/etc/sysctl.d/80-ps4-tv.conf
   # Noted when it is changed, which can be in a repetition: the settings of the last installation may not have it any more.
   [ -z "$PS4_TIMEZONE" ] || remember timezone "$(ask timedatectl show -p Timezone --value || true)"
   keyboard_now
@@ -104,11 +107,12 @@ panel_after() {
   local smbd avahi user timezone
   smbd=$(recall smbd) avahi=$(recall avahi) user=$(recall samba-user) timezone=$(recall timezone)
   if [ "$user" = missing ]; then run smbpasswd -x "$PS4_USER" || true
-  elif [ "$user" = there ]; then echo "   The Samba password of $PS4_USER was changed to the code of the house, and the old one cannot come back. Set yours again: sudo smbpasswd $PS4_USER"; fi
+  elif [ "$user" = there ] && [ -e "$STATE/house-code" ]; then echo "   The Samba password of $PS4_USER was changed to the code of the house, and the old one cannot come back. Set yours again: sudo smbpasswd $PS4_USER"; fi
   if [ "$smbd" = enabled ]; then run systemctl restart smbd.service || true; else run systemctl disable -q --now smbd.service || true; fi
   if [ "$avahi" = enabled ]; then run systemctl restart avahi-daemon.service || true; else run systemctl disable -q --now avahi-daemon.service avahi-daemon.socket || true; fi
   [ -z "$timezone" ] || run timedatectl set-timezone "$timezone"
   keyboard_changed
+  recall_kernel panel
   run systemctl daemon-reload
   run rm -rf /var/lib/private/ps4-panel /var/lib/ps4-panel   # who had entered
   rm -f "$STATE/house-code" "$STATE/light" "$STATE/fan"

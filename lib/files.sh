@@ -22,11 +22,30 @@ unrecord() { awk -v path="$2" '$3 != path' "$STATE/installed/$1" >"$STATE/instal
 
 keep_copy() {   # originals|changed PATH: complete or not at all, also after a power cut
   local copy=$STATE/$1$2
-  mkdir -p "${copy%/*}" && cp -a "$ROOT$2" "$copy.new" && mv -f "$copy.new" "$copy"
+  mkdir -p "${copy%/*}" || return
+  if ! cp -a "$ROOT$2" "$copy.new" || ! mv -f "$copy.new" "$copy"; then rm -f "$copy.new"; return 1; fi
 }
 
 remember() { [ -e "$STATE/before/$1" ] || { mkdir -p "$STATE/before" && echo "$2" >"$STATE/before/$1"; }; }
 recall() { cat "$STATE/before/$1" 2>/dev/null; rm -f "$STATE/before/$1"; }
+
+# A file of sysctl.d also changes the kernel that is running, and taking the file away does not change it back.
+# So what each of its values was is noted before.
+remember_kernel() {   # PART SYSCTL_FILE
+  local key path was=''
+  while read -r key _; do
+    path=$ROOT/proc/sys/${key//.//}
+    case $key in '' | '#'*) ;; *) [ ! -e "$path" ] || was+="$key $(cat "$path")"$'\n' ;; esac
+  done <"$HERE/$2"
+  remember "kernel-$1" "$was"
+}
+recall_kernel() {   # PART
+  local key was path
+  recall "kernel-$1" | while read -r key was; do
+    path=$ROOT/proc/sys/${key//.//}
+    [ -z "$key" ] || { echo "$was" >"$path"; } 2>/dev/null || echo "   $key could not go back to $was. It will at the next start"
+  done
+}
 
 # Files that end in .in have a few @WORDS@ for the settings. "make:NAME" runs the function NAME.
 render() {   # SOURCE
@@ -56,12 +75,14 @@ place() {   # PART MODE SOURCE PATH
       echo "   $path had been edited. Your version is in $STATE/changed$path"
     fi
   fi
-  make_folders "$part" "${path%/*}" && record "$part" file "$(hash_of "$new")" "$path" \
-    && install -m "$mode" "$new" "$target.new" && mv -f "$target.new" "$target"
+  make_folders "$part" "${path%/*}" && record "$part" file "$(hash_of "$new")" "$path" || return
+  # The disk can be full.
+  if ! install -m "$mode" "$new" "$target.new" || ! mv -f "$target.new" "$target"; then rm -f "$target.new"; return 1; fi
 }
 
 take_back() {   # PART PATH
   local target=$ROOT$2 original=$STATE/originals$2
+  rm -f "$target.new"   # of a power cut
   if exists "$target"; then
     if [ -L "$target" ] || [ "$(recorded "$1" "$2")" != "$(hash_of "$target")" ]; then
       keep_copy changed "$2" || return

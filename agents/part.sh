@@ -34,7 +34,7 @@ agents_notes() {
   echo "The screens listen only inside the console and have a password, made here: ~/.config/t3os/screens-password. Each one has its own X11 key, against other accounts."
   if [ "$PS4_SHARE_SCREENS" = yes ]; then echo "PS4_SHARE_SCREENS=yes: with Tailscale, every device in your tailnet can reach the screens of the agents, with that password of eight characters."
   else echo "They are not shared with Tailscale (PS4_SHARE_SCREENS)."; fi
-  echo "Browsers need user namespaces for their sandbox, and Ubuntu closes them. This opens them for every program (90-ps4-agents.conf)."
+  echo "Browsers need user namespaces for their sandbox, and Ubuntu closes them. This opens them for every program (90-ps4-agents.conf). Removing the part closes them again."
   echo "T3 Code is not installed by this. Its page: https://github.com/pingdotgg/t3code"
   echo "The guard is installed first, if it is missing."
 }
@@ -77,7 +77,11 @@ agents_check() {
   read -r answer || true
   [ "$answer" = yes ] || stop "the part of the agents was not accepted. Nothing has been changed."
 }
-agents_before() { is_installed agents || remember linger "$([ -e "$ROOT/var/lib/systemd/linger/$PS4_USER" ] && echo yes || echo no)"; }
+agents_before() {
+  ! is_installed agents || return 0
+  remember linger "$([ -e "$ROOT/var/lib/systemd/linger/$PS4_USER" ] && echo yes || echo no)"
+  remember_kernel agents agents/files/etc/sysctl.d/90-ps4-agents.conf
+}
 agents_start() {
   local unit
   install_chrome
@@ -126,7 +130,9 @@ agents_stop() {
 }
 agents_after() {
   if [ "$(recall linger)" = no ]; then run loginctl disable-linger "$PS4_USER" || true; fi
+  recall_kernel agents
   run systemctl daemon-reload
   run rm -rf "$USER_HOME/.config/t3os/vncpasswd" "$USER_HOME/.config/t3os/screens-password" "$USER_HOME/.config/t3os/main.xauth" "$USER_HOME/.cache/t3os"
+  run rmdir "$USER_HOME/.config/t3os" 2>/dev/null || true
   echo "   Claude Code, Codex and Google Chrome stay. So do their sessions and your projects"
 }
