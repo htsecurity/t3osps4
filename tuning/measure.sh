@@ -103,7 +103,7 @@ open() {   # opens Blender while 3 GB are being written
 chrome() {
   local i t=()
   need "Chrome, first time" google-chrome-stable || return
-  for i in 0 1 2; do t[i]=$(secs as_user timeout 90 google-chrome-stable --headless=new --user-data-dir="$WORK/chrome" --dump-dom about:blank) || t[i]=''; done
+  for i in 0 1 2; do t[i]=$(secs as_user timeout 90 google-chrome-stable --headless=new --user-data-dir="$OF_USER/chrome" --dump-dom about:blank) || t[i]=''; done
   out "Chrome, first time" "${t[0]}" s less
   out "Chrome, the next ones" "$([ -z "${t[1]}" ] || [ -z "${t[2]}" ] || awk "BEGIN{printf \"%.2f\", (${t[1]} + ${t[2]}) / 2}")" s less
 }
@@ -138,7 +138,10 @@ WORK=$(mktemp -d "$ROOT/var/tmp/ps4-measure.XXXXXX") || exit 1
 load='' unit=''
 finish() { [ -z "$load" ] || kill "$load" 2>/dev/null; [ -z "$unit" ] || systemctl stop "$unit" 2>/dev/null; wait; rm -rf "${WORK:?}"; }
 trap finish EXIT; trap 'exit 130' INT TERM HUP
-chown "$PS4_USER" "$WORK" 2>/dev/null
+# Root writes in WORK, so it stays root's: in a folder of the user, a link with the right name would
+# make root write over any file. The user can only go through it, to the folder that is theirs.
+OF_USER=$WORK/user
+chmod 711 "$WORK" && install -d -m 700 -o "$PS4_USER" "$OF_USER" || exit 1
 # Without /dev/null, ffmpeg touches the terminal from the background group of `timeout`, and both stop for ever.
 for test in "$@"; do echo; echo "== $test"; "$test" 9>&- </dev/null; done
 echo; python3 -I "$HERE/table.py" "$RESULTS" "$label"

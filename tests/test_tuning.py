@@ -131,7 +131,7 @@ class TableTest(unittest.TestCase):
 
 
 class MeasureTest(Tuning):
-    """Only the test that runs nothing: the others need the console."""
+    """The test that runs nothing, and where the others write. What they measure needs the console."""
     program_file = "tuning/measure.sh"
 
     def test_the_state_is_saved_and_shown(self):
@@ -145,6 +145,25 @@ class MeasureTest(Tuning):
         self.assertIn("Compressed memory", self.tune("compare")[1])
         self.assertEqual(self.tune("Before!")[0], 2)
         self.assertEqual(self.tune("before", "nothing")[0], 2)
+
+    def test_root_never_writes_in_a_folder_of_the_user(self):
+        seen = self.temporary / "seen"
+        for name in ("sleep", "blender"):
+            fake_command(self.bin, name, ":")
+        fake_command(self.bin, "df", "echo 50G")
+        fake_command(self.bin, "timeout", 'shift; exec "$@"')
+        fake_command(self.bin, "runuser", 'shift 3; exec "$@"')
+        fake_command(self.bin, "dd", f'for word; do case $word in of=*) echo "root ${{word#of=}}" >>"{seen}"; : >"${{word#of=}}" ;; esac; done')
+        fake_command(self.bin, "google-chrome-stable", f'for word; do case $word in --user-data-dir=*) folder=${{word#*=}} ;; esac; done\n'
+                     f'mkdir -p "$folder"; echo "user $folder" >>"{seen}"; ls -ld "$folder/.." "$folder/../.." | cut -c 1-10 >>"{seen}"\nexit 1')   # no times: the sum of them needs a newer bash than the one of a Mac
+        self.assertEqual(self.tune("before", "open", "chrome")[0], 0)
+        lines = seen.read_text().splitlines()
+        load_file, profile = lines[0].removeprefix("root "), lines[1].removeprefix("user ")
+        work = os.path.dirname(load_file)
+        self.assertRegex(work, r"/var/tmp/ps4-measure\.\w+$")
+        self.assertEqual(profile, f"{work}/user/chrome")
+        self.assertEqual(lines[2:4], ["drwx------", "drwx--x--x"])   # the user's folder, and the one of root around it
+        self.assertFalse(os.path.exists(work))
 
 
 if __name__ == "__main__":
