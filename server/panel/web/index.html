@@ -1,0 +1,173 @@
+<!doctype html>
+<html lang="{{.Lang}}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="dark light">
+  <meta name="theme-color" content="#12231f" media="(prefers-color-scheme: dark)">
+  <meta name="theme-color" content="#dde8df" media="(prefers-color-scheme: light)">
+  <title>{{.Text.title}}</title>
+  <link rel="icon" href="/assets/icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/assets/panel.css">
+  <script id="text" type="application/json">{{.Script}}</script>
+  <script src="/assets/panel.js" type="module"></script>
+</head>
+<!-- data-view: loading, live, lost, busy or done. It drives the light; the script drives the rest. -->
+<body data-view="loading">
+  <div class="light" aria-hidden="true"></div>
+  <main class="layout">
+
+    <section class="stage" aria-labelledby="headline">
+      <div role="status">
+        <h1 id="headline" tabindex="-1">{{.Text.loadingTitle}}</h1>
+        <p id="lead" class="lead">{{.Text.loadingLead}}</p>
+        <p id="notice" class="notice" hidden></p>
+      </div>
+      <noscript><p class="problem">{{.Text.noScript}}</p></noscript>
+
+      <div id="controls" class="controls">
+        <button class="button button-main" type="button" data-opens="confirm-playstation" disabled>{{.Text.toPlayStation}}</button>
+        <button class="button" type="button" data-opens="confirm-poweroff" disabled>{{.Text.powerOff}}</button>
+      </div>
+
+      <div id="way-back" class="way-back" hidden>
+        <h2>{{.Text.wayBack}}</h2>
+        <ol>
+          <li>{{.Text.wayBack1}}</li>
+          <li>{{.Text.wayBack2}}</li>
+          <li>{{.Text.wayBack3}}</li>
+        </ol>
+      </div>
+      <button id="retry" class="button" type="button" hidden>{{.Text.tryNow}}</button>
+    </section>
+
+    <div id="details" class="details" hidden>
+      <section class="services" aria-labelledby="services-title">
+        <h2 id="services-title">{{.Text.services}}</h2>
+
+        <article id="jellyfin" class="service" hidden>
+          <h3>{{.Text.films}}</h3>
+          <p>{{.Text.filmsReady}}</p>
+          <a id="jellyfin-open" class="button button-small" target="_blank" rel="noopener noreferrer" aria-label="{{.Text.openFilms}}">{{.Text.open}}</a>
+        </article>
+
+        <article class="service">
+          <h3>{{.Text.share}}</h3>
+          <p id="samba-state"></p>
+          <details class="howto">
+            <summary>{{.Text.shareHow}}</summary>
+            <dl>
+              <div>
+                <dt>{{.Text.shareIphone}}</dt>
+                <dd>{{.Text.shareIphoneHow}} <code>smb://{{.Host}}/shared</code></dd>
+              </div>
+              <div>
+                <dt>{{.Text.shareMac}}</dt>
+                <dd>{{.Text.shareMacHow}} <code>smb://{{.Host}}/shared</code></dd>
+              </div>
+              <div>
+                <dt>{{.Text.shareWindows}}</dt>
+                <dd>{{.Text.shareWindowsHow}} <code>\\{{.Host}}\shared</code></dd>
+              </div>
+              <div>
+                <dt>{{.Text.shareUser}}</dt>
+                <dd><code>{{.User}}</code></dd>
+              </div>
+              <div>
+                <dt id="password-label">{{.Text.password}}</dt>
+                <dd>
+                  <span id="password-hint">{{.Text.passwordHint}}</span>
+                  <input id="password" class="code-field" type="text" readonly aria-labelledby="password-label" hidden>
+                  <span class="password-buttons">
+                    <button id="password-toggle" class="button button-small" type="button">{{.Text.showPassword}}</button>
+                    <button id="password-copy" class="button button-small" type="button" hidden>{{.Text.copy}}</button>
+                  </span>
+                  <span id="password-message" class="hint" role="status"></span>
+                </dd>
+              </div>
+            </dl>
+          </details>
+        </article>
+
+        <article class="service">
+          <h3>T3 Code</h3>
+          <p id="t3code-state"></p>
+          <a id="t3code-open" class="button button-small" href="https://app.t3.codes" target="_blank" rel="noopener noreferrer" aria-label="{{.Text.openT3}}" hidden>{{.Text.open}}</a>
+        </article>
+      </section>
+
+      <section class="health" aria-labelledby="health-title">
+        <h2 id="health-title">{{.Text.health}}</h2>
+        <dl>
+          <div id="disk"><dt>{{.Text.disk}}</dt><dd><strong></strong> <span></span></dd></div>
+          <div id="memory"><dt>{{.Text.memory}}</dt><dd><strong></strong> <span></span></dd></div>
+          <div id="temperature"><dt>{{.Text.temperature}}</dt><dd><strong></strong> <span></span></dd></div>
+          <div id="uptime"><dt>{{.Text.uptime}}</dt><dd><strong></strong></dd></div>
+        </dl>
+      </section>
+
+      <section id="settings" class="settings" aria-labelledby="settings-title" hidden>
+        <h2 id="settings-title">{{.Text.settings}}</h2>
+        <div id="light" class="setting" role="radiogroup" aria-labelledby="light-title">
+          <h3 id="light-title">{{.Text.light}}</h3>
+          <div class="options options-pairs">
+            <label class="option"><input type="radio" name="light" value="off"><span>{{.Text.off}}</span></label>
+            <label class="option"><input type="radio" name="light" value="blue"><span>{{.Text.blue}}</span></label>
+            <label class="option"><input type="radio" name="light" value="white"><span>{{.Text.white}}</span></label>
+            <label class="option"><input type="radio" name="light" value="orange"><span>{{.Text.orange}}</span></label>
+            <label class="option"><input type="radio" name="light" value="purple"><span>{{.Text.purple}}</span></label>
+          </div>
+          <p class="setting-message" role="status"></p>
+        </div>
+        <div id="fan" class="setting" role="radiogroup" aria-labelledby="fan-title" aria-describedby="fan-hint">
+          <h3 id="fan-title">{{.Text.fan}}</h3>
+          <p id="fan-hint" class="hint">{{.Text.fanHint}}</p>
+          <div class="options">
+            <label class="option"><input type="radio" name="fan" value="normal"><span>{{.Text.normal}}</span></label>
+            <label class="option"><input type="radio" name="fan" value="cool"><span>{{.Text.cool}}</span></label>
+            <label class="option"><input type="radio" name="fan" value="max"><span>{{.Text.max}} <small>{{.Text.maxNote}}</small></span></label>
+          </div>
+          <p class="setting-message" role="status"></p>
+        </div>
+      </section>
+
+      <section class="upkeep" aria-labelledby="upkeep-title">
+        <h2 id="upkeep-title">{{.Text.upkeep}}</h2>
+        <p>{{.Text.upkeepText}}</p>
+        <button class="button-quiet" type="button" data-opens="confirm-restart">{{.Text.restart}}</button>
+      </section>
+    </div>
+  </main>
+
+  <dialog id="confirm-playstation" aria-labelledby="confirm-playstation-title">
+    <h1 id="confirm-playstation-title">{{.Text.playStationAsk}}</h1>
+    <p>{{.Text.playStationWhat}}</p>
+    <p>{{.Text.playStationBack}}</p>
+    <p class="problem" role="alert" hidden></p>
+    <form method="dialog">
+      <button class="button button-main" type="button" data-action="playstation">{{.Text.toPlayStation}}</button>
+      <button class="button" autofocus>{{.Text.cancel}}</button>
+    </form>
+  </dialog>
+
+  <dialog id="confirm-poweroff" aria-labelledby="confirm-poweroff-title">
+    <h1 id="confirm-poweroff-title">{{.Text.powerOffAsk}}</h1>
+    <p>{{.Text.powerOffWhat}}</p>
+    <p class="problem" role="alert" hidden></p>
+    <form method="dialog">
+      <button class="button button-main" type="button" data-action="poweroff">{{.Text.powerOff}}</button>
+      <button class="button" autofocus>{{.Text.cancel}}</button>
+    </form>
+  </dialog>
+
+  <dialog id="confirm-restart" aria-labelledby="confirm-restart-title">
+    <h1 id="confirm-restart-title">{{.Text.restartAsk}}</h1>
+    <p>{{.Text.restartWhat}}</p>
+    <p class="problem" role="alert" hidden></p>
+    <form method="dialog">
+      <button class="button button-main" type="button" data-action="restart">{{.Text.restart}}</button>
+      <button class="button" autofocus>{{.Text.cancel}}</button>
+    </form>
+  </dialog>
+</body>
+</html>

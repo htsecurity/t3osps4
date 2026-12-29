@@ -1,0 +1,100 @@
+// Command ps4-panel is the web control panel of the PS4 home server. It runs unprivileged:
+// it reads the state of the machine and leaves one-word requests for a root unit.
+package main
+
+import (
+	"context"
+	"crypto/rand"
+	"errors"
+	"flag"
+	"log"
+	"net/http"
+	"os"
+	"os/signal"
+	"path/filepath"
+	"syscall"
+	"time"
+)
+
+const (
+	readHeaderTimeout = 5 * time.Second
+	readTimeout       = 10 * time.Second
+	writeTimeout      = 15 * time.Second
+	idleTimeout       = 60 * time.Second
+	shutdownTimeout   = 3 * time.Second
+	maxHeaderBytes    = 16 << 10
+)
+
+func main() {
+	log.SetFlags(0) // the journal already adds the time
+	if err := run(); err != nil {
+		log.Fatalf("ps4-panel: %v", err)
+	}
+}
+
+func run() error {
+	listen := flag.String("listen", ":80", "address to listen on")
+	keyFile := flag.String("key-file", defaultKeyFile(), "file with the access code (default $CREDENTIALS_DIRECTORY/code)")
+	temporaryFile := flag.String("temporary-code-file", "/run/ps4-code/code", "where ps4-code leaves the code of a few minutes")
+	requestFile := flag.String("request-file", "/run/ps4-panel/request", "where actions are written for the root unit")
+	shareUser := flag.String("share-user", "ps4", "user that opens the shared folder, only to show it")
+	root := flag.String("root", "/", "prefix for /proc, /sys, /run, /var and the measured disk (for tests)")
+	flag.Parse()
+	if flag.NArg() > 0 {
+		return errors.New("unexpected argument: " + flag.Arg(0))
+	}
+
+	auth, err := loadAuth(*keyFile, time.Now)
+	if err != nil {
+		return err
+	}
+	auth.temporary = temporaryCode{*temporaryFile, func() *int64 { return readUptime(filepath.Join(*root, "/proc/uptime")) }}
+	app := &Server{
+		auth: auth,
+		system: System{
+			thermometer: &thermometer{},
+			fan:         &fanReader{},
+			root:        *root,
+			instance:    rand.Text(),
+			probe:       probeLocal,
+		},
+		requestFile: *requestFile,
+		shareUser:   *shareUser,
+		hostname:    os.Hostname,
+	}
+	return serve(*listen, app.handler())
+}
+
+func defaultKeyFile() string {
+	if dir := os.Getenv("CREDENTIALS_DIRECTORY"); dir != "" {
+		return filepath.Join(dir, "code")
+	}
+	return ""
+}
+
+func serve(listen string, handler http.Handler) error {
+	server := &http.Server{
+		Addr:              listen,
+		Handler:           handler,
+		ReadHeaderTimeout: readHeaderTimeout,
+		ReadTimeout:       readTimeout,
+		WriteTimeout:      writeTimeout,
+		IdleTimeout:       idleTimeout,
+		MaxHeaderBytes:    maxHeaderBytes,
+	}
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	failed := make(chan error, 1)
+	go func() { failed <- server.ListenAndServe() }()
+	log.Printf("ps4-panel: starting on %s", listen)
+
+	select {
+	case err := <-failed:
+		return err
+	case <-ctx.Done():
+	}
+	closing, cancel := context.WithTimeout(context.Background(), shutdownTimeout)
+	defer cancel()
+	return server.Shutdown(closing)
+}

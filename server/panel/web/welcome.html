@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="{{.Lang}}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="dark light">
+  <!-- A new navigation of our own: this one carries the SameSite=Strict cookie. -->
+  <meta http-equiv="refresh" content="0;url=/">
+  <title>{{.Text.welcomeTitle}}</title>
+  <link rel="icon" href="/assets/icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/assets/panel.css">
+</head>
+<body data-view="busy">
+  <div class="light" aria-hidden="true"></div>
+  <main class="stage">
+    <h1>{{.Text.welcomeHeading}}</h1>
+    <p class="lead"><a href="/">{{.Text.openPanel}}</a></p>
+  </main>
+</body>
+</html>

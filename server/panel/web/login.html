@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="{{.Lang}}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="dark light">
+  <meta name="theme-color" content="#12231f" media="(prefers-color-scheme: dark)">
+  <meta name="theme-color" content="#dde8df" media="(prefers-color-scheme: light)">
+  <title>{{.Text.loginTitle}}</title>
+  <link rel="icon" href="/assets/icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/assets/panel.css">
+</head>
+<body data-view="live">
+  <div class="light" aria-hidden="true"></div>
+  <main class="stage">
+    <h1>{{.Text.loginHeading}}</h1>
+    <p class="lead">{{.Text.loginLead}}</p>
+    <form class="login" method="post" action="/login">
+      <label for="code">{{.Text.code}}</label>
+      <input id="code" name="code" class="code-field" type="text" required maxlength="40"
+             autocomplete="current-password" autocapitalize="none" autocorrect="off" spellcheck="false"
+             aria-describedby="code-help{{if .Error}} code-error{{end}}"{{if .Error}} aria-invalid="true" autofocus{{end}}>
+      {{if .Error}}<p id="code-error" class="problem" role="alert">{{.Error}}</p>{{end}}
+      <p id="code-help" class="hint">{{.Text.codeHelp}}</p>
+      <button class="button button-main" type="submit">{{.Text.enter}}</button>
+    </form>
+  </main>
+</body>
+</html>
