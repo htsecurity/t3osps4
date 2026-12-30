@@ -71,6 +71,8 @@ A web server written in Go, with no libraries from outside. Its page asks for th
 
 On my console, with the eight cores busy, Normal reached 70 °C and Maximum went down to 58 °C in a minute. When Linux closes, it goes back to 75.
 
+**Fan guard.** `ps4-fan-guard` looks at the memory and the temperature every second. If memory runs out, the chip reaches 78 °C or Linux starts to stumble, it sets the target to 60 °C, and puts your choice back after five minutes of calm. It has to act before a hang: a frozen Linux can no longer change the target, but the console's controller goes on holding the last one. **It does not stop the hang, and it does not close any program.** The one hang that I have seen came from memory, with 26 simulated sessions of 400 MB each; the chip was at 72 to 75 °C before, so it was not the heat. The original has been running on my console since 30 December 2026: its 14 tests pass there, and it uses 13 MB of memory and 24 ms of processor each minute. I made a copy with a lower heat limit act there, but the target was already 60, so I did not see the fan change. **I have not provoked a real hang with the guard on.** The version here is the same program in English, with this repository's names, and it has not run on a PS4. Without a driver for the fan it closes at once. What it did: `journalctl -u ps4-fan-guard`.
+
 **Statistics.** The page `/stats` shows the last five minutes. The panel measures every two seconds, also when nobody looks, so that the page opens with its charts full. It keeps them in memory only. Nothing there changes anything.
 
 | What | Where it comes from |

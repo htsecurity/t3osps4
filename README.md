@@ -22,7 +22,7 @@ This turns a PS4 that already runs Linux into a small home server for coding age
 | Part | What it does |
 |---|---|
 | `guard` | Makes every disk that does not hold this Linux read-only, except removable USB sticks, so that a wrong `dd` or `mkfs` fails. It stops accidents, not root. If Linux is in a file on the PlayStation's own disk (the guide's internal method), the games' partition stays writable. Tried on the disks of a virtual machine, not on a PS4's |
-| `panel` | A web page for the phone: light off or in four colours, fan, disk space, memory, temperature, restart the services, turn off, back to PlayStation. A second page has live statistics: processor, graphics, temperature, memory, network, disk and programs. Also a menu with a QR code on the TV, and a shared folder. English and Spanish |
+| `panel` | A web page for the phone: light off or in four colours, fan, disk space, memory, temperature, restart the services, turn off, back to PlayStation. A second page has live statistics: processor, graphics, temperature, memory, network, disk and programs. Also a menu with a QR code on the TV, and a shared folder. If memory runs out or the chip overheats, a guard sets the fan to its maximum; it [does not stop a hang](docs/how-it-works.md#the-panel). English and Spanish |
 | `agents` | From t3os: a private screen for each agent session, and tools to use it. Also Google Chrome, Claude Code and Codex; the last two update themselves each hour |
 | `tuning` | Memory and priority settings, with [what they did on my console](tuning/README.md). They may gain nothing on yours |
 

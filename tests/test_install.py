@@ -217,7 +217,7 @@ class InstallTest(unittest.TestCase):
 
     def test_the_modes_of_the_files(self):
         self.good("install", *PARTS)
-        for path in ("usr/local/sbin/ps4-disk-guard", "usr/local/bin/ps4-panel", "usr/local/sbin/ps4-code", "usr/local/bin/t3os-space", "usr/local/lib/t3os/panel"):
+        for path in ("usr/local/sbin/ps4-disk-guard", "usr/local/bin/ps4-panel", "usr/local/sbin/ps4-code", "usr/local/sbin/ps4-fan-guard", "usr/local/bin/t3os-space", "usr/local/lib/t3os/panel"):
             self.assertEqual(mode_of(self.root / path), 0o755, path)
         for path in ("etc/systemd/system/ps4-panel.service", "usr/local/lib/ps4-server/common.sh", "etc/samba/smb.conf", "etc/ps4-server/config"):
             self.assertEqual(mode_of(self.root / path), 0o644, path)
@@ -357,6 +357,13 @@ class InstallTest(unittest.TestCase):
     def test_removing_the_panel_forgets_who_had_entered(self):
         self.good("install", "panel")
         self.assertIn("not run: rm -rf /var/lib/private/ps4-panel /var/lib/ps4-panel\n", self.good("remove", "panel"))
+
+    def test_the_fan_guard_stops_before_the_fan_goes_back(self):
+        """The other way round, in danger it would put the maximum again, and nobody would take it away."""
+        self.assertRegex(self.good("install", "panel"), r"systemctl enable .*ps4-fan-guard\.service[^\n]*\n(?s:.*)systemctl restart .*ps4-light-fan\.service ps4-fan-guard\.service")
+        orders = [line for line in self.good("remove", "panel").splitlines() if re.search(r"--now .*ps4-(fan-guard|light-fan)\.service", line)]
+        self.assertEqual(len(orders), 2)
+        self.assertTrue(orders[0].endswith("--now ps4-fan-guard.service"), orders)
 
     def test_half_an_installation_can_be_removed(self):
         smb = write(self.root / "etc/samba/smb.conf", "[global]\n")

@@ -13,11 +13,11 @@ has_graphics_group() { grep -q '^render:' "$ROOT/etc/group" 2>/dev/null; }   # U
 panel_files() {
   local path mode
   echo "755 make:build_panel /usr/local/bin/ps4-panel"
-  for path in lib/ps4-server/common.sh sbin/ps4-light-fan sbin/ps4-request sbin/ps4-house-code sbin/ps4-code bin/ps4-status bin/ps4-menu; do
+  for path in lib/ps4-server/common.sh sbin/ps4-light-fan sbin/ps4-fan-guard sbin/ps4-request sbin/ps4-house-code sbin/ps4-code bin/ps4-status bin/ps4-menu; do
     mode=755; [ "$path" != lib/ps4-server/common.sh ] || mode=644
     echo "$mode server/files/usr/local/$path /usr/local/$path"
   done
-  for path in systemd/system/{ps4-house-code.service,ps4-request.path,ps4-request.service,ps4-light-fan.service} \
+  for path in systemd/system/{ps4-house-code.service,ps4-request.path,ps4-request.service,ps4-light-fan.service,ps4-fan-guard.service} \
     profile.d/ps4-menu.sh sysctl.d/80-ps4-tv.conf avahi/services/ps4.service; do
     echo "644 server/files/etc/$path /etc/$path"
   done
@@ -29,12 +29,13 @@ panel_files() {
   [ -z "$PS4_KEYBOARD" ] || echo "644 make:keyboard_text /etc/default/keyboard"
 }
 panel_packages() {
-  echo samba samba-vfs-modules avahi-daemon qrencode curl kbd console-setup iproute2
+  echo samba samba-vfs-modules avahi-daemon qrencode curl kbd console-setup iproute2 python3
   go_is_enough || echo golang-go   # only to build the panel. It can be removed afterwards
 }
 panel_notes() {
-  echo "Services: ps4-panel, ps4-house-code, ps4-request and ps4-light-fan, enabled and started. smbd and avahi-daemon, enabled and restarted."
+  echo "Services: ps4-panel, ps4-house-code, ps4-request, ps4-light-fan and ps4-fan-guard, enabled and started. smbd and avahi-daemon, enabled and restarted."
   echo "The panel listens on port 80 of the home network without encryption. Its user has no privileges."
+  echo "ps4-fan-guard runs as root all the time. It puts the fan at its maximum when memory runs out or the chip overheats. Without a driver for the fan it closes at once."
   if has_graphics_group; then echo "The panel may read the graphics chip (group render), to show how busy it is. Nothing else in /dev is open to it."
   else echo "There is no group called render, so the statistics page will not show the graphics."; fi
   echo "One code is made on this console for the panel and the shared folder. $PS4_USER gets it as the password for Samba; if it had one already, it is replaced."
@@ -93,9 +94,9 @@ panel_start() {
   keyboard_changed
   run sysctl -q -e -p /etc/sysctl.d/80-ps4-tv.conf
   run systemctl daemon-reload
-  run systemctl enable -q ps4-house-code.service ps4-panel.service ps4-request.path ps4-light-fan.service smbd.service avahi-daemon.service
+  run systemctl enable -q ps4-house-code.service ps4-panel.service ps4-request.path ps4-light-fan.service ps4-fan-guard.service smbd.service avahi-daemon.service
   run systemctl restart ps4-house-code.service
-  run systemctl restart ps4-panel.service ps4-request.path ps4-light-fan.service smbd.service avahi-daemon.service
+  run systemctl restart ps4-panel.service ps4-request.path ps4-light-fan.service ps4-fan-guard.service smbd.service avahi-daemon.service
   [ -z "$ROOT" ] || return 0
   for try in 1 2 3 4 5 6 7 8 9 10; do
     if curl -fsS -m 5 -o /dev/null http://localhost/health 2>/dev/null; then echo "   The panel answers. How to get in: sudo ps4-code"; return; fi
@@ -106,6 +107,8 @@ panel_start() {
 
 panel_stop() {
   keyboard_now
+  # On its own and first: in danger it would put the maximum again after ps4-light-fan has put the usual target back.
+  run systemctl disable -q --now ps4-fan-guard.service
   run systemctl disable -q --now ps4-panel.service ps4-request.path ps4-light-fan.service ps4-house-code.service
 }
 panel_after() {

@@ -1,0 +1,175 @@
+#!/usr/bin/python3 -I
+"""ps4-fan-guard: the fan to its maximum before Linux hangs or the chip overheats, and back when it is calm.
+
+The console's own controller moves the fan to hold the temperature in temp1_crit, and it does so without
+Linux. So the target has to be lowered BEFORE a hang: then it stays there, even with Linux frozen.
+Nothing here stops a program or restarts anything. What it did: journalctl -u ps4-fan-guard"""
+import ctypes
+import glob
+import os
+import signal
+import sys
+import time
+
+ROOT = os.environ.get("PS4_ROOT", "")                      # these three are only for the tests
+STEP = float(os.environ.get("PS4_STEP", "1"))              # seconds between looks
+CALM = float(os.environ.get("PS4_CALM", "300"))            # seconds of calm before the usual target comes back
+CHOICES = {"normal": 75_000, "cool": 68_000, "max": 60_000}   # the same as in ps4-light-fan. A test compares them
+FACTORY = 75_000
+MAXIMUM = 60_000                                           # the lowest target tried on a console
+HOT, OVER_TARGET = 78_000, 3_000                           # millidegrees
+MEMORY_OUT, MEMORY_LOW, SWAP_LOW, STALLED = 5, 10, 20, 20  # percent
+LATE = 5                                                   # seconds: Linux is already stumbling
+LOOKS = 2                                                  # in a row, so that one bad reading is not enough
+
+
+# hwmonN changes between starts, so each sensor is found by its name.
+def sensor(name, file, flags=os.O_RDONLY):
+    for path in glob.glob(f"{ROOT}/sys/class/hwmon/hwmon*/name"):
+        with open(path) as f:
+            if f.read().strip() != name:
+                continue
+        try:
+            return os.open(f"{os.path.dirname(path)}/{file}", flags)
+        except FileNotFoundError:   # a driver that does not offer this
+            return None
+    return None
+
+
+def number(fd):
+    try:
+        return int(os.pread(fd, 32, 0))
+    except (OSError, ValueError, TypeError):
+        return None
+
+
+class Guard:
+    def __init__(self):
+        # Everything is opened now: during a hang there may be no memory to open it.
+        self.fan = sensor("ps4_fan", "temp1_crit", os.O_RDWR)
+        if self.fan is None:
+            print("No fan found: this Linux has no driver for it. There is nothing to guard.")
+            sys.exit()   # not a failure: systemd would start it again every five seconds, for nothing
+        self.heat = sensor("k10temp", "temp1_input")
+        self.memory = os.open(f"{ROOT}/proc/meminfo", os.O_RDONLY)
+        try:
+            self.pressure = os.open(f"{ROOT}/proc/pressure/memory", os.O_RDONLY)
+        except OSError:
+            self.pressure = None
+        self.usual, self.bad, self.calm = self.choice(), 0, time.monotonic()
+        # If the one before this was killed in the middle, the fan is still at its maximum.
+        self.raised = number(self.fan) == MAXIMUM != self.usual
+
+    def say(self, text):
+        try:
+            os.write(1, (text + "\n").encode())   # never waits: the journal may be frozen too
+        except OSError:
+            pass
+
+    def choice(self):
+        """What the owner chose in the panel, in millidegrees."""
+        try:
+            with open(f"{ROOT}/var/lib/ps4-server/fan") as f:
+                return CHOICES.get(f.read(32).strip(), FACTORY)
+        except OSError:
+            return FACTORY
+
+    def percentages(self):
+        """Memory available, swap free (100 without swap) and time that everything waits for memory."""
+        values = {}
+        for line in os.pread(self.memory, 4096, 0).split(b"\n"):
+            name, _, rest = line.partition(b":")
+            if name in (b"MemTotal", b"MemAvailable", b"SwapTotal", b"SwapFree"):
+                values[name] = int(rest.split()[0])
+        swap = 100 * values.get(b"SwapFree", 0) / values[b"SwapTotal"] if values.get(b"SwapTotal") else 100
+        stalled = 0.0
+        if self.pressure is not None:
+            for line in os.pread(self.pressure, 512, 0).split(b"\n"):
+                if line.startswith(b"full"):
+                    stalled = float(line.split(b"avg10=")[1].split()[0])
+        return 100 * values[b"MemAvailable"] / values[b"MemTotal"], swap, stalled
+
+    def look(self, late):
+        """Why the console is in danger, or None. And whether it is really calm."""
+        available, swap, stalled = self.percentages()
+        heat = number(self.heat) or 0
+        if heat >= HOT and not self.raised:   # the console's own word: the saved choice may be old, or the target set by hand
+            self.usual = number(self.fan) or self.usual
+        limit = max(HOT, self.usual + OVER_TARGET)
+        if late > LATE:
+            why = f"Linux stumbles ({late:.0f} s late)"
+        elif heat >= limit:
+            why = f"heat, {heat // 1000} °C"
+        elif available < MEMORY_OUT or (available < MEMORY_LOW and swap < (50 if self.pressure is None else SWAP_LOW)):
+            why = f"memory almost full, {available:.0f} % left, and {swap:.0f} % of the swap"
+        elif stalled >= STALLED:
+            why = f"everything waits for memory {stalled:.0f} % of the time"
+        else:
+            why = None
+        # Half way to the limits: without this the fan would go up and down all the time. The heat does not
+        # count against the usual target, because with it the fan already holds it.
+        roomy = available > 1.5 * MEMORY_LOW or (available > 1.5 * MEMORY_OUT and swap > 60)
+        calm = roomy and stalled < STALLED / 4 and heat < limit - 5_000
+        if calm and available > 1.5 * MEMORY_LOW and not self.raised:   # only then: with the memory full, reading a file can take minutes
+            self.usual = self.choice()
+        return why, calm
+
+    def set_fan(self, target):
+        try:
+            os.pwrite(self.fan, b"%d\n" % target, 0)
+            return True
+        except OSError as problem:
+            self.say(f"The console did not accept the change of fan: {problem}")
+            return False
+
+    def step(self, late, now):
+        why, calm = self.look(late)
+        self.bad = self.bad + 1 if why else 0
+        if self.bad >= LOOKS or (why and late > LATE):
+            self.calm = now
+            if not self.raised or number(self.fan) != MAXIMUM:
+                if self.set_fan(MAXIMUM) and not self.raised:
+                    self.raised = True
+                    self.say(f"Fan to its maximum: {why}")
+        elif self.raised:
+            if not calm:
+                self.calm = now
+            elif now - self.calm >= CALM:
+                self.lower("All calm")
+
+    def lower(self, reason):
+        target = self.choice()
+        if self.raised and self.set_fan(target):
+            self.raised = False
+            self.say(f"{reason}: the fan goes back to {target // 1000} °C")
+
+
+def main():
+    try:   # its memory never leaves for the swap
+        if ctypes.CDLL(None, use_errno=True).mlockall(3):
+            print("Its memory could not be locked: it may be late in a hang", flush=True)
+    except AttributeError:
+        pass
+    guard = Guard()
+    os.set_blocking(1, False)
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
+    if guard.pressure is None:
+        guard.say("This Linux does not measure the waits for memory: it acts earlier, with half of the swap used")
+    guard.say(f"Watching. Fan chosen: {guard.choice() // 1000} °C")
+    try:
+        before = time.monotonic()
+        while True:
+            time.sleep(STEP)
+            now = time.monotonic()
+            try:
+                guard.step(now - before - STEP, now)
+            except (OSError, ValueError, KeyError, IndexError) as problem:
+                guard.say(f"The state cannot be read: {problem!r}")
+            before = now
+    finally:
+        if not guard.bad:   # in danger it stays: "ps4-light-fan restore" puts 75 back when Linux closes
+            guard.lower("The guard closes")
+
+
+if __name__ == "__main__":
+    main()

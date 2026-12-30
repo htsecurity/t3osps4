@@ -1,0 +1,29 @@
+# Lowers the target of the fan before a hang: the console's own controller goes on holding it with Linux frozen.
+# systemd stops in the opposite order to "After": when Linux closes, this one goes first and "ps4-light-fan restore" has the last word.
+[Unit]
+Description=PS4: fan to its maximum before a hang
+After=ps4-light-fan.service
+
+[Service]
+ExecStart=/usr/local/sbin/ps4-fan-guard
+# Not "always": without a driver for the fan it ends well, and there is nothing to start again.
+Restart=on-failure
+RestartSec=5
+# It has to run when nothing else does.
+CPUSchedulingPolicy=fifo
+CPUSchedulingPriority=40
+IOSchedulingClass=realtime
+OOMScoreAdjust=-1000
+LimitMEMLOCK=infinity
+MemorySwapMax=0
+MemoryMin=24M
+MemoryMax=64M
+TimeoutStopSec=5
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateNetwork=yes
+
+[Install]
+WantedBy=multi-user.target
