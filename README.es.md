@@ -31,13 +31,16 @@
     <td width="33%"><img src="docs/images/light.webp" width="100%" alt="La luz de la PS4 pasa de azul a blanca, naranja y morada, y después se apaga."></td>
   </tr>
   <tr>
-    <td align="center"><b>Fuera el polvo</b><br>Una consola que nadie usaba tiene trabajo nuevo</td>
-    <td align="center"><b>Dentro trabajan agentes</b><br>Claude Code, de día o de noche, con T3 Code</td>
-    <td align="center"><b>La luz se apaga</b><br>Desde el móvil, y sigue trabajando</td>
+    <td align="center"><b>Despierta</b></td>
+    <td align="center"><b>Programa</b></td>
+    <td align="center"><b>Luz apagada</b></td>
   </tr>
 </table>
 
-<p align="center"><sub>De mi película sobre ella. Son animaciones en 3D, no fotos de mi consola.</sub></p>
+<p align="center">
+  Le apagas la luz desde el móvil y los agentes siguen trabajando.<br>
+  <sub>De mi película sobre ella. Son animaciones en 3D, no fotos de mi consola.</sub>
+</p>
 
 ## Cómo funciona
 

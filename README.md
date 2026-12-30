@@ -31,13 +31,16 @@
     <td width="33%"><img src="docs/images/light.webp" width="100%" alt="The light of the PS4 goes from blue to white, orange and purple, and then off."></td>
   </tr>
   <tr>
-    <td align="center"><b>Out of the dust</b><br>A console nobody used gets a new job</td>
-    <td align="center"><b>Agents work on it</b><br>Claude Code, day or night, through T3 Code</td>
-    <td align="center"><b>The light goes off</b><br>From your phone, and it keeps working</td>
+    <td align="center"><b>It wakes up</b></td>
+    <td align="center"><b>It codes</b></td>
+    <td align="center"><b>Lights off</b></td>
   </tr>
 </table>
 
-<p align="center"><sub>From my film about it. These are 3D animations, not photos of my console.</sub></p>
+<p align="center">
+  You turn its light off from the phone, and the agents keep working.<br>
+  <sub>From my film about it. These are 3D animations, not photos of my console.</sub>
+</p>
 
 ## How it works
 
