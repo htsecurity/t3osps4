@@ -165,3 +165,5 @@ This stands on other people's work: [t3os](https://github.com/pingdotgg/t3os) an
 The film is not in this repository. Its music is ["Funky Fusion (Instrumental)"](https://ccmixter.org/files/tobias_weber/58119) by Aussens@iter (Tobias Weber), [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/), cut and fitted to the picture. Its voice is synthetic.
 
 This project's own code is under the [MIT licence](LICENSE). Written with Claude Code.
+
+Made by [htsecurity](https://github.com/htsecurity). You'll find my other apps at [htsecurity.github.io](https://htsecurity.github.io/en/).

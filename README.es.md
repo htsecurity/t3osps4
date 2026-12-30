@@ -170,3 +170,5 @@ Esto se apoya en el trabajo de otros: [t3os](https://github.com/pingdotgg/t3os) 
 El vídeo no está en este repositorio. Su música es [«Funky Fusion (Instrumental)»](https://ccmixter.org/files/tobias_weber/58119), de Aussens@iter (Tobias Weber), [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/), cortada y ajustada a la imagen. Su voz es sintética.
 
 El código propio de este proyecto tiene [licencia MIT](LICENSE). Está escrito con Claude Code.
+
+Hecho por [htsecurity](https://github.com/htsecurity). Mis otras aplicaciones están en [htsecurity.github.io](https://htsecurity.github.io/).
