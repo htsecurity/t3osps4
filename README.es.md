@@ -106,4 +106,6 @@ Estos documentos están en inglés:
 
 Esto se apoya en el trabajo de otros: [t3os](https://github.com/pingdotgg/t3os) y [T3 Code](https://github.com/pingdotgg/t3code), de T3 Tools; la [guía](https://github.com/DionKill/ps4-linux-tutorial) de DionKill; el [kernel](https://gitlab.com/rmuxnet/linux) de rmuxnet y [de quienes vinieron antes](https://dionkill.github.io/ps4-linux-tutorial/ending); [Thebe](https://gitlab.com/gaycorp/thebe-initramfs), [WebKitty](https://github.com/ArabPixel/WebKitty) y [GoldHEN](https://github.com/GoldHEN/GoldHEN). Qué está copiado aquí, qué está solo enlazado y con qué licencia: [THIRD_PARTY.md](THIRD_PARTY.md).
 
+El vídeo no está en este repositorio. Su música es [«Funky Fusion (Instrumental)»](https://ccmixter.org/files/tobias_weber/58119), de Aussens@iter (Tobias Weber), [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/), cortada y ajustada a la imagen. Su voz es sintética.
+
 El código propio de este proyecto tiene [licencia MIT](LICENSE). Está escrito con Claude Code.

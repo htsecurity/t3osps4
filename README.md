@@ -101,4 +101,6 @@ To be fair to the Raspberry Pi: it needs no jailbreak, it starts by itself after
 
 This stands on other people's work: [t3os](https://github.com/pingdotgg/t3os) and [T3 Code](https://github.com/pingdotgg/t3code) by T3 Tools, the [guide](https://github.com/DionKill/ps4-linux-tutorial) by DionKill, the [kernel](https://gitlab.com/rmuxnet/linux) by rmuxnet and [everyone before](https://dionkill.github.io/ps4-linux-tutorial/ending), [Thebe](https://gitlab.com/gaycorp/thebe-initramfs), [WebKitty](https://github.com/ArabPixel/WebKitty) and [GoldHEN](https://github.com/GoldHEN/GoldHEN). What is copied here and what is only linked, with licences: [THIRD_PARTY.md](THIRD_PARTY.md).
 
+The film is not in this repository. Its music is ["Funky Fusion (Instrumental)"](https://ccmixter.org/files/tobias_weber/58119) by Aussens@iter (Tobias Weber), [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/), cut and fitted to the picture. Its voice is synthetic.
+
 This project's own code is under the [MIT licence](LICENSE). Written with Claude Code.
