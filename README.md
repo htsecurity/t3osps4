@@ -14,7 +14,7 @@
 </p>
 
 <p align="center">
-  <b>English</b> · <a href="README.es.md">Español</a> · <a href="#install">Install</a> · <a href="docs/how-it-works.md">How it works</a> · <a href="#what-does-not-work-well">What does not work well</a> · <a href="SECURITY.md">Security</a>
+  <b>English</b> · <a href="README.es.md">Español</a> · <a href="#install">Install</a> · <a href="#how-it-works">How it works</a> · <a href="#what-does-not-work-well">What does not work well</a> · <a href="SECURITY.md">Security</a>
 </p>
 
 **Unofficial.** Not affiliated with, endorsed by or maintained by T3 Tools or Sony. It uses parts of [t3os](https://github.com/pingdotgg/t3os) on Ubuntu. It is not t3os. Problems with this go here, not to T3 Tools.
@@ -56,7 +56,7 @@ You write to an agent from your phone or your computer, at home or away. The age
   <img src="docs/images/panel-en.png" width="100%" alt="Three phones with the panel: the first page, the live statistics with the charts of the processor, the graphics and the temperature, and the controls of the light and the fan.">
 </p>
 
-<p align="center"><sub>The real pages, with an invented console behind them. <code>make example</code> opens them on your computer, without a PS4.</sub></p>
+<p align="center"><sub>The real pages, with an invented console behind them. To see them on a computer with Go and Python 3, without a PS4: <code>make example</code>.</sub></p>
 
 ## What you get
 

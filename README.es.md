@@ -14,7 +14,7 @@
 </p>
 
 <p align="center">
-  <a href="README.md">English</a> · <b>Español</b> · <a href="#instalación">Instalación</a> · <a href="docs/how-it-works.md">Cómo funciona</a> · <a href="#lo-que-no-va-bien">Lo que no va bien</a> · <a href="SECURITY.md">Seguridad</a>
+  <a href="README.md">English</a> · <b>Español</b> · <a href="#instalación">Instalación</a> · <a href="#cómo-funciona">Cómo funciona</a> · <a href="#lo-que-no-va-bien">Lo que no va bien</a> · <a href="SECURITY.md">Seguridad (en inglés)</a>
 </p>
 
 **No es oficial.** No tiene relación con T3 Tools ni con Sony, que ni lo avalan ni lo mantienen. Usa partes de [t3os](https://github.com/pingdotgg/t3os) sobre Ubuntu. No es t3os. Los problemas que tengas con esto se cuentan aquí, no a T3 Tools.
@@ -31,15 +31,15 @@
     <td width="33%"><img src="docs/images/light.webp" width="100%" alt="La luz de la PS4 pasa de azul a blanca, naranja y morada, y después se apaga."></td>
   </tr>
   <tr>
-    <td align="center"><b>Despierta</b></td>
-    <td align="center"><b>Programa</b></td>
+    <td align="center"><b>Se despierta</b></td>
+    <td align="center"><b>Escribe código</b></td>
     <td align="center"><b>Luz apagada</b></td>
   </tr>
 </table>
 
 <p align="center">
   Le apagas la luz desde el móvil y los agentes siguen trabajando.<br>
-  <sub>De mi película sobre ella. Son animaciones en 3D, no fotos de mi consola.</sub>
+  <sub>Del vídeo que he hecho sobre ella. Son animaciones en 3D, no fotos de mi consola.</sub>
 </p>
 
 ## Cómo funciona
@@ -56,7 +56,7 @@ Le escribes a un agente desde el móvil o el ordenador, en casa o fuera. El agen
   <img src="docs/images/panel-es.png" width="100%" alt="Tres móviles con el panel: la primera página, las estadísticas en directo con las gráficas del procesador, la gráfica y la temperatura, y los mandos de la luz y el ventilador.">
 </p>
 
-<p align="center"><sub>Son las páginas de verdad, con una consola inventada detrás. <code>make example</code> las abre en tu ordenador, sin PS4.</sub></p>
+<p align="center"><sub>Son las páginas de verdad, con una consola inventada detrás. Para verlas en un ordenador con Go y Python 3, sin PS4: <code>make example</code>.</sub></p>
 
 ## Qué lleva
 
@@ -118,7 +118,7 @@ Si no es una PS4 con Ubuntu 26.04, el instalador se niega a instalar, salvo que 
 - En la PS4 trabajan los agentes, no los modelos de IA. Los modelos están en la nube y van con tu propia cuenta.
 - El panel, las pantallas de los agentes y los ajustes de velocidad salen de lo que tengo montado, limpios, con otros nombres y traducidos. El instalador y el candado de discos son nuevos. **Esta versión todavía no se ha probado en ninguna PS4.** Las cuatro partes se han instalado, usado y quitado, con reinicios por medio, en una máquina virtual con Ubuntu 26.04. Tenía un procesador ARM, así que los programas para el procesador de la PS4 no se han ejecutado ahí. El vigilante del ventilador, que va en `panel`, llegó después, y esta versión solo se ha ejecutado en las pruebas automáticas, con una consola inventada. [Qué se probó](docs/compatibility.md#on-a-virtual-machine) (en inglés).
 - La página de estadísticas también sale de mi consola. Allí es un programa aparte, en Python; aquí está escrita de nuevo en Go, dentro del panel. **Esta versión todavía no se ha probado en ninguna PS4.** Se ha probado en la máquina virtual, que no tiene gráfica ni sensor de temperatura; esas dos cosas solo se han probado con una consola inventada.
-- La película es una animación de lo que hace mi propia consola. Las estadísticas que salen son una grabación de mi consola y un plano lo renderizó ella; las demás pantallas están dibujadas. Las fotos llegan a la carpeta compartida desde la app Archivos del móvil, no desde el panel. El escritorio, Blender con la gráfica de la PS4 y Jellyfin, que pone las pelis, no están en este repositorio.
+- El vídeo es una animación de lo que hace mi propia consola. Las estadísticas que salen son una grabación de mi consola y un plano lo renderizó ella; las demás pantallas están dibujadas. Las fotos llegan a la carpeta compartida desde la app Archivos del móvil, no desde el panel. El escritorio, Blender con la gráfica de la PS4 y Jellyfin, que pone las pelis, no están en este repositorio.
 - Es la versión 0.1. Un problema de seguridad [queda abierto a propósito](SECURITY.md#what-stays-open-on-purpose) (en inglés): con la parte `agents`, un agente que trabaja en un entorno aislado puede salir de él. Por eso el instalador pregunta antes de ponerla.
 
 <table>
@@ -127,7 +127,7 @@ Si no es una PS4 con Ubuntu 26.04, el instalador se niega a instalar, salvo que 
     <td>
       <b>Esto lo ha dibujado mi PS4.</b><br><br>
       96 imágenes en 7 minutos con Blender, en su propia gráfica y sin llegar a 64 °C. Cada imagen la dibuja entera: los cuadrados son un efecto de la escena.<br><br>
-      Es un plano de la película; los demás los renderizó un Mac. Blender y el controlador de la gráfica que necesita no están en este repositorio: <a href="THIRD_PARTY.md#on-my-console-but-not-here">lo que tiene mi consola</a> (en inglés).
+      Es un plano del vídeo; los demás los renderizó un Mac. Blender y el controlador de la gráfica que necesita no están en este repositorio: <a href="THIRD_PARTY.md#on-my-console-but-not-here">lo que tiene mi consola</a> (en inglés).
     </td>
   </tr>
 </table>

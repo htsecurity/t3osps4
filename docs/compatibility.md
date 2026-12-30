@@ -37,7 +37,7 @@ The fan guard came after both. This version of it has only run in the tests, wit
 | `tuning` | The values applied, kept after a restart, and back to the old ones after removing it. Not whether they make anything faster |
 | Removing all of it | The files, services, settings of the kernel and time zone of before came back. What stayed is what the installer says that stays: Ubuntu's packages, Chrome, Claude Code, Codex, the shared folder and your projects |
 
-**Not tried anywhere in this form**: the graphics and the temperature of the statistics page, the light, the fan, the fan guard, going back to PlayStation, the check that this is a PS4, a screen with graphics, T3 Code, an agent that works with its account, a real Tailscale, and everything on x86-64.
+**Not tried anywhere in this form**: the graphics and the temperature of the statistics page, the light, the fan, the fan guard, going back to PlayStation, the check that this is a PS4, a screen with graphics, T3 Code, an agent that works with its account, a real Tailscale, and everything on x86-64, except installing, opening and removing the panel, which GitHub's machines do.
 
 ## What mine is made of
 
