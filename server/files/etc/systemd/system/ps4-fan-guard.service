@@ -6,9 +6,11 @@ After=ps4-light-fan.service
 
 [Service]
 ExecStart=/usr/local/sbin/ps4-fan-guard
-# Not "always": without a driver for the fan it ends well, and there is nothing to start again.
-Restart=on-failure
+# However it ends, it comes back. Only without a driver for the fan (3) there is nothing to guard.
+Restart=always
 RestartSec=5
+SuccessExitStatus=3
+RestartPreventExitStatus=3
 # It has to run when nothing else does.
 CPUSchedulingPolicy=fifo
 CPUSchedulingPriority=40

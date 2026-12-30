@@ -21,6 +21,8 @@ HOT, OVER_TARGET = 78_000, 3_000                           # millidegrees
 MEMORY_OUT, MEMORY_LOW, SWAP_LOW, STALLED = 5, 10, 20, 20  # percent
 LATE = 5                                                   # seconds: Linux is already stumbling
 LOOKS = 2                                                  # in a row, so that one bad reading is not enough
+NO_FAN = 3                                                 # how it ends without a driver. Its service knows this number
+UNREADABLE = (OSError, ValueError, KeyError, IndexError, ZeroDivisionError)   # a file that fails, or says something else
 
 
 # hwmonN changes between starts, so each sensor is found by its name.
@@ -31,7 +33,7 @@ def sensor(name, file, flags=os.O_RDONLY):
                 continue
         try:
             return os.open(f"{os.path.dirname(path)}/{file}", flags)
-        except FileNotFoundError:   # a driver that does not offer this
+        except (FileNotFoundError, PermissionError):   # a driver that does not offer this, or only for reading
             return None
     return None
 
@@ -49,13 +51,15 @@ class Guard:
         self.fan = sensor("ps4_fan", "temp1_crit", os.O_RDWR)
         if self.fan is None:
             print("No fan found: this Linux has no driver for it. There is nothing to guard.")
-            sys.exit()   # not a failure: systemd would start it again every five seconds, for nothing
+            sys.exit(NO_FAN)   # systemd does not start it again: it would be every five seconds, for nothing
         self.heat = sensor("k10temp", "temp1_input")
         self.memory = os.open(f"{ROOT}/proc/meminfo", os.O_RDONLY)
         try:
             self.pressure = os.open(f"{ROOT}/proc/pressure/memory", os.O_RDONLY)
-        except OSError:
+            self.waits()   # a kernel can show the file and refuse to read it
+        except UNREADABLE:
             self.pressure = None
+        self.unread = frozenset()   # what could not be read in the last look
         self.usual, self.bad, self.calm = self.choice(), 0, time.monotonic()
         # If the one before this was killed in the middle, the fan is still at its maximum.
         self.raised = number(self.fan) == MAXIMUM != self.usual
@@ -69,47 +73,65 @@ class Guard:
     def choice(self):
         """What the owner chose in the panel, in millidegrees."""
         try:
-            with open(f"{ROOT}/var/lib/ps4-server/fan") as f:
+            with open(f"{ROOT}/var/lib/ps4-server/fan", errors="replace") as f:
                 return CHOICES.get(f.read(32).strip(), FACTORY)
         except OSError:
             return FACTORY
 
     def percentages(self):
-        """Memory available, swap free (100 without swap) and time that everything waits for memory."""
+        """Memory available, and swap free or None if there is no swap."""
         values = {}
         for line in os.pread(self.memory, 4096, 0).split(b"\n"):
             name, _, rest = line.partition(b":")
             if name in (b"MemTotal", b"MemAvailable", b"SwapTotal", b"SwapFree"):
                 values[name] = int(rest.split()[0])
-        swap = 100 * values.get(b"SwapFree", 0) / values[b"SwapTotal"] if values.get(b"SwapTotal") else 100
-        stalled = 0.0
-        if self.pressure is not None:
-            for line in os.pread(self.pressure, 512, 0).split(b"\n"):
-                if line.startswith(b"full"):
-                    stalled = float(line.split(b"avg10=")[1].split()[0])
-        return 100 * values[b"MemAvailable"] / values[b"MemTotal"], swap, stalled
+        swap = 100 * values.get(b"SwapFree", 0) / values[b"SwapTotal"] if values.get(b"SwapTotal") else None
+        return 100 * values[b"MemAvailable"] / values[b"MemTotal"], swap
+
+    def waits(self):
+        """Percent of the time that everything waits for memory."""
+        for line in os.pread(self.pressure, 512, 0).split(b"\n"):
+            if line.startswith(b"full"):
+                return float(line.split(b"avg10=")[1].split()[0])
+        return 0.0
+
+    def read(self, name, source):
+        """What one source says, or None. Each one on its own: one that fails must not hide the others."""
+        try:
+            value = source()
+        except UNREADABLE as problem:
+            if name not in self.unread:   # once, not at each look
+                self.say(f"The {name} cannot be read: {problem!r}")
+            self.unread |= {name}
+            return None
+        self.unread -= {name}
+        return value
 
     def look(self, late):
         """Why the console is in danger, or None. And whether it is really calm."""
-        available, swap, stalled = self.percentages()
-        heat = number(self.heat) or 0
-        if heat >= HOT and not self.raised:   # the console's own word: the saved choice may be old, or the target set by hand
+        memory = self.read("memory", self.percentages)
+        stalled = None if self.pressure is None else self.read("time waiting for memory", self.waits)
+        heat = None if self.heat is None else self.read("temperature", lambda: int(os.pread(self.heat, 32, 0)))
+        if heat is not None and heat >= HOT and not self.raised:   # the console's own word: the saved choice may be old, or the target set by hand
             self.usual = number(self.fan) or self.usual
         limit = max(HOT, self.usual + OVER_TARGET)
+        available, swap = memory or (100, None)   # not known: no reason to act, and further down no calm either
+        swap_low = swap is not None and swap < (50 if stalled is None else SWAP_LOW)
         if late > LATE:
             why = f"Linux stumbles ({late:.0f} s late)"
-        elif heat >= limit:
+        elif heat is not None and heat >= limit:
             why = f"heat, {heat // 1000} °C"
-        elif available < MEMORY_OUT or (available < MEMORY_LOW and swap < (50 if self.pressure is None else SWAP_LOW)):
-            why = f"memory almost full, {available:.0f} % left, and {swap:.0f} % of the swap"
-        elif stalled >= STALLED:
+        elif available < MEMORY_OUT or (available < MEMORY_LOW and swap_low):
+            why = f"memory almost full, {available:.0f} % left" + ("" if swap is None else f", and {swap:.0f} % of the swap")
+        elif stalled is not None and stalled >= STALLED:
             why = f"everything waits for memory {stalled:.0f} % of the time"
         else:
             why = None
         # Half way to the limits: without this the fan would go up and down all the time. The heat does not
         # count against the usual target, because with it the fan already holds it.
-        roomy = available > 1.5 * MEMORY_LOW or (available > 1.5 * MEMORY_OUT and swap > 60)
-        calm = roomy and stalled < STALLED / 4 and heat < limit - 5_000
+        roomy = available > 1.5 * MEMORY_LOW or (available > 1.5 * MEMORY_OUT and (swap is None or swap > 60))
+        # What cannot be read is not calm. What this Linux never had does not count, or the maximum would stay for ever.
+        calm = not self.unread and roomy and (stalled or 0) < STALLED / 4 and (heat is None or heat < limit - 5_000)
         if calm and available > 1.5 * MEMORY_LOW and not self.raised:   # only then: with the memory full, reading a file can take minutes
             self.usual = self.choice()
         return why, calm
@@ -154,17 +176,17 @@ def main():
     os.set_blocking(1, False)
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
     if guard.pressure is None:
-        guard.say("This Linux does not measure the waits for memory: it acts earlier, with half of the swap used")
+        guard.say("This Linux does not measure the waits for memory. When little is left, it acts with half of the swap used; "
+                  "without swap, with less than 5 % of the memory left")
+    if guard.heat is None:
+        guard.say("This Linux does not show the temperature of the chip: it does not guard against heat")
     guard.say(f"Watching. Fan chosen: {guard.choice() // 1000} °C")
     try:
         before = time.monotonic()
         while True:
             time.sleep(STEP)
             now = time.monotonic()
-            try:
-                guard.step(now - before - STEP, now)
-            except (OSError, ValueError, KeyError, IndexError) as problem:
-                guard.say(f"The state cannot be read: {problem!r}")
+            guard.step(now - before - STEP, now)
             before = now
     finally:
         if not guard.bad:   # in danger it stays: "ps4-light-fan restore" puts 75 back when Linux closes

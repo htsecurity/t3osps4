@@ -20,9 +20,10 @@
 # lib/config.sh checks the settings, and what each part does is in its own part.sh.
 #
 # What has been tested: all four parts were installed, used and removed on an Ubuntu 26.04 virtual machine
-# with an ARM processor (docs/compatibility.md). The panel, the light and fan, the agents' screens and the
-# speed settings come from a private installation that runs on one console; here they were renamed,
-# translated and given an installer, and that new version has not run on a console yet.
+# with an ARM processor (docs/compatibility.md). The fan guard of "panel" came later, and has only run in the
+# tests. The panel, the light and fan, the agents' screens and the speed settings come from a private
+# installation that runs on one console; here they were renamed, translated and given an installer, and that
+# new version has not run on a console yet.
 set -euo pipefail
 umask 022
 export LC_ALL=C.UTF-8

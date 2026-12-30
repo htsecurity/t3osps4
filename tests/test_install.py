@@ -365,6 +365,24 @@ class InstallTest(unittest.TestCase):
         self.assertEqual(len(orders), 2)
         self.assertTrue(orders[0].endswith("--now ps4-fan-guard.service"), orders)
 
+    def test_every_service_that_it_starts_is_there_with_its_program(self):
+        """With one file missing from the list, systemctl would stop the installation half way."""
+        units = self.root / "etc/systemd/system"
+        for part, some in (("guard", "ps4-disk-guard.service"), ("panel", "ps4-fan-guard.service")):
+            with self.subTest(part):
+                orders = re.findall(r"systemctl (?:enable|restart|start) (.*)", self.good("install", part))
+                named = {word for order in orders for word in order.split() if word.startswith("ps4-")}
+                self.assertIn(some, named)
+                for name in named:
+                    self.assertTrue((units / name).is_file(), name)
+        programs = {program for unit in units.glob("ps4-*.service") for program in re.findall(r"^ExecStart=.*?(/usr/local/\S+)", unit.read_text(), re.M)}
+        self.assertIn("/usr/local/sbin/ps4-light-fan", programs)
+        for program in programs:
+            self.assertTrue((self.root / program[1:]).is_file(), program)
+
+    def test_the_panel_brings_python_for_the_fan_guard(self):
+        self.assertRegex(self.good("install", "panel"), r"(?m)^   not run: .*apt-get .*install .*\bpython3\b")
+
     def test_half_an_installation_can_be_removed(self):
         smb = write(self.root / "etc/samba/smb.conf", "[global]\n")
         write(self.root / "etc/avahi", "a file where the folder should be\n")

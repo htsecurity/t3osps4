@@ -27,6 +27,8 @@ On 29 December 2026 this version was installed, used and removed, with restarts 
 
 The statistics page came later. It was tried the same night on another machine like that one, with only `guard` and `panel`.
 
+The fan guard came after both. This version of it has only run in the tests, with an invented console: neither on a virtual machine nor on a PS4.
+
 | Part | What was seen there |
 |---|---|
 | `guard` | With Linux on a disk of its own, and with Linux in a file inside partition 27 of an encrypted disk, through a map, as in my console: the orders that erase disks failed, and Linux went on writing and starting. Also with Linux in a file as a loop device: the partition that holds it stays writable, and the guard says `partial`. In both, that partition was ext4, not the PlayStation's own format. With swap in use on a locked disk, a disk connected later was locked and the swap was turned off |
@@ -35,7 +37,7 @@ The statistics page came later. It was tried the same night on another machine l
 | `tuning` | The values applied, kept after a restart, and back to the old ones after removing it. Not whether they make anything faster |
 | Removing all of it | The files, services, settings of the kernel and time zone of before came back. What stayed is what the installer says that stays: Ubuntu's packages, Chrome, Claude Code, Codex, the shared folder and your projects |
 
-**Not tried anywhere in this form**: the graphics and the temperature of the statistics page, the light, the fan, going back to PlayStation, the check that this is a PS4, a screen with graphics, T3 Code, an agent that works with its account, a real Tailscale, and everything on x86-64.
+**Not tried anywhere in this form**: the graphics and the temperature of the statistics page, the light, the fan, the fan guard, going back to PlayStation, the check that this is a PS4, a screen with graphics, T3 Code, an agent that works with its account, a real Tailscale, and everything on x86-64.
 
 ## What mine is made of
 

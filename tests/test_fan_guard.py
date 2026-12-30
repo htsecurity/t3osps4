@@ -194,23 +194,103 @@ class GuardTest(unittest.TestCase):
         self.assert_goes_to(60)
         self.assertIn("does not measure the waits", self.close())
 
-    def test_a_change_in_the_middle_of_the_danger_does_not_last(self):
+    def test_waits_that_cannot_be_read_hide_nothing_else(self):
+        """Some kernels show the file and refuse to read it. A folder does the same here."""
+        (self.root / "proc/pressure/memory").unlink()
+        (self.root / "proc/pressure/memory").mkdir()
+        self.start(calm=0.2)
+        self.memory(6, 45)
+        self.assert_goes_to(60)
+        self.memory(60, 90)
+        self.assert_goes_to(75)
+        self.heat(95)
+        self.assert_goes_to(60)
+        self.assertIn("does not measure the waits", self.close())
+
+    def test_memory_that_cannot_be_read_does_not_hide_the_heat(self):
+        self.start()
+        self.put("proc/meminfo", "")
+        self.heat(95)
+        self.assert_goes_to(60)
+        self.assert_stays_at(60)
+        self.assertEqual(self.close().count("The memory cannot be read"), 1)   # not at each look
+
+    def test_only_real_readings_count_as_calm(self):
+        for what, lose, find in (("memory", lambda: self.put("proc/meminfo", ""), lambda: self.memory(60, 90)),
+                                 ("temperature", lambda: self.put("sys/class/hwmon/hwmon0/temp1_input", ""), lambda: self.heat(62))):
+            with self.subTest(what):
+                self.start()
+                self.heat(95)
+                self.assert_goes_to(60)
+                lose()
+                if what == "memory":
+                    self.heat(62)
+                self.assert_stays_at(60, CALM * 1.5)
+                find()
+                self.assert_stays_at(60)
+                self.assert_goes_to(75)
+                self.assertIn(f"The {what} cannot be read", self.close())
+
+    def test_without_a_temperature_it_says_so_and_watches_the_memory(self):
+        self.put("sys/class/hwmon/hwmon0/name", "other\n")
+        self.start()
+        self.memory(3, 90)
+        self.assert_goes_to(60)
+        self.memory(60, 90)
+        self.assert_goes_to(75)
+        self.assertIn("does not show the temperature", self.close())
+
+    def test_without_swap_it_does_not_speak_of_it_as_if_it_were_there(self):
+        (self.root / "proc/pressure/memory").unlink()
+        self.put("proc/meminfo", "MemTotal: 100 kB\nMemAvailable: 6 kB\nSwapTotal: 0 kB\nSwapFree: 0 kB\n")
+        self.start()
+        self.assert_stays_at(75)
+        self.put("proc/meminfo", "MemTotal: 100 kB\nMemAvailable: 4 kB\nSwapTotal: 0 kB\nSwapFree: 0 kB\n")
+        self.assert_goes_to(60)
+        said = self.close()
+        self.assertIn("without swap, with less than 5 % of the memory left\n", said)
+        self.assertIn("Fan to its maximum: memory almost full, 4 % left\n", said)
+
+    def test_a_saved_choice_that_is_nonsense_is_the_factory_one(self):
+        (self.root / "var/lib/ps4-server/fan").write_bytes(b"\xff\xfe\x80")
         self.start()
         self.memory(3, 2)
         self.assert_goes_to(60)
-        self.target(75)
-        self.assert_goes_to(60)
+        self.memory(60, 90)
+        self.assert_goes_to(75)
+        self.close()
 
-    def test_without_a_driver_for_the_fan_it_ends_well(self):
-        for name, without in (("other\n", "nothing"), ("ps4_fan\n", "temp1_crit")):
-            with self.subTest(name):
-                self.put("sys/class/hwmon/hwmon1/name", name)
-                (self.root / "sys/class/hwmon/hwmon1" / without).unlink(missing_ok=True)
-                done = subprocess.run([sys.executable, "-I", REPO / GUARD], env={"PS4_ROOT": str(self.root)}, capture_output=True, text=True, timeout=PATIENCE)
-                self.assertEqual((done.returncode, done.stderr), (0, ""))
-                self.assertIn("No fan found", done.stdout)
-        # systemd leaves alone what ended well.
-        self.assertIn("\nRestart=on-failure\n", (UNITS / "ps4-fan-guard.service").read_text())
+    def test_a_choice_made_in_the_middle_of_the_danger_waits_for_the_calm(self):
+        self.start()
+        self.memory(3, 2)
+        self.assert_goes_to(60)
+        self.choose("cool")   # as ps4-light-fan does it: the target, and the choice saved
+        self.target(68)
+        self.assert_goes_to(60)
+        self.memory(60, 90)
+        self.assert_goes_to(68)
+
+    def test_without_a_driver_for_the_fan_it_ends_and_systemd_leaves_it(self):
+        target = self.root / "sys/class/hwmon/hwmon1/temp1_crit"
+
+        def check():
+            done = subprocess.run([sys.executable, "-I", REPO / GUARD], env={"PS4_ROOT": str(self.root)}, capture_output=True, text=True, timeout=PATIENCE)
+            self.assertEqual((done.returncode, done.stderr), (3, ""))
+            self.assertIn("No fan found", done.stdout)
+        if os.geteuid() != 0:   # root can open it here. In a real /sys it cannot
+            with self.subTest("only for reading"):
+                target.chmod(0o444)
+                check()
+        with self.subTest("no target"):
+            target.unlink()
+            check()
+        with self.subTest("no driver"):
+            self.put("sys/class/hwmon/hwmon1/name", "other\n")
+            check()
+        # Any other end, also a good one, would leave the console without its guard.
+        unit = (UNITS / "ps4-fan-guard.service").read_text()
+        for line in ("Restart=always", "SuccessExitStatus=3", "RestartPreventExitStatus=3", "WantedBy=multi-user.target"):
+            self.assertIn(f"\n{line}\n", unit)
 
 
 class WithTheFanTest(Console):
