@@ -142,7 +142,7 @@
 
 /* A narrow phone, or one with large text: first 100 has no room beside its name, and then no number has */
 
-@media (min-width: 18.01rem) and (max-width: 21rem) {
+@media (min-width: 18.01rem) and (max-width: 22rem) {
   .reading .figure[data-long] { --figure: 3.6rem; min-height: 4.95rem; } /* as tall as the others, so that nothing moves */
 }
 @media (max-width: 18rem) {
