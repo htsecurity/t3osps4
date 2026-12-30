@@ -3,7 +3,7 @@
     make example                     or: python3 -m tests.example_console [--port N] [--without-gpu] [--hot]
 
 It writes a small /proc and /sys in a temporary folder, moves their numbers all the time, and starts the
-panel on them. Nothing in it comes from a real machine, except the space of the disk, which is the one of
+panel on them. Nothing in it comes from a real machine, except the space of the disk and which services answer, which are those of
 this computer. The charts need five minutes to fill up. It ends with Ctrl+C and leaves nothing behind.
 On Linux there is no graphics: there the panel asks a real chip, and an invented one cannot answer."""
 import argparse

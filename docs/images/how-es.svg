@@ -1,0 +1,101 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 904" width="1000" height="904" role="img" aria-labelledby="t d" lang="es">
+  <title id="t">Cómo funciona: escribes desde el móvil o el ordenador y la PS4 hace el trabajo</title>
+  <desc id="d">Desde el móvil o el ordenador, T3 Code envía tu mensaje por T3 Connect, en casa o fuera, al T3 Code de una PS4 con Ubuntu 26.04. Allí llega a Claude Code, que usa modelos de IA que están en la nube, con tu propia cuenta. La PS4 tiene además pantallas privadas, una para cada agente, una carpeta compartida y un panel de luz, ventilador y temperatura que el móvil abre solo en la red de casa. El panel, las pantallas y la carpeta están en este repositorio. T3 Code, que instalas tú, y Claude Code no.</desc>
+  <defs>
+    <linearGradient id="wall" x1="0" y1="0" x2=".5" y2="1"><stop offset="0" stop-color="#1f4637"/><stop offset="1" stop-color="#122a21"/></linearGradient>
+    <linearGradient id="gloss" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stop-color="#0a0b0d"/><stop offset="1" stop-color="#1a2024"/></linearGradient>
+    <linearGradient id="matte" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stop-color="#2a2c2d"/><stop offset="1" stop-color="#3b3d3c"/></linearGradient>
+    <filter id="soft" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="7"/></filter>
+  </defs>
+  <style>
+    text { font-family: -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; fill: #f4ebdd; }
+    .head { font-size: 54px; font-weight: 700; letter-spacing: -1px; }
+    .name { font-size: 29px; font-weight: 700; }
+    .note { font-size: 24px; fill: #d9d3c3; }
+    .tape { font: 700 40px ui-monospace, Menlo, Consolas, monospace; fill: #1d1a17; }
+    .line { fill: none; stroke: #f4ebdd; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+    .message { fill: none; stroke: #f6c667; stroke-width: 4; stroke-linecap: round; stroke-linejoin: round; }
+  </style>
+  <rect width="1000" height="904" rx="28" fill="url(#wall)"/>
+
+  <text class="head" x="48" y="112">Tú escribes.</text>
+  <text class="head" x="48" y="176">La PS4 trabaja.</text>
+
+  <!-- the console, and what is inside it -->
+  <path stroke="#f4ebdd" stroke-opacity=".3" stroke-width="1.4" d="M516.8 199.1L484 294M897.7 152.9L956 294"/>
+  <rect x="482" y="280" width="476" height="548" rx="24" fill="#0c1d16" fill-opacity=".55" stroke="#f4ebdd" stroke-opacity=".3" stroke-width="1.4"/>
+  <g id="console">
+    <polygon fill="#06100b" opacity=".6" filter="url(#soft)" points="503.1,202.3 737.4,271.4 904.2,154.8 669.9,85.7"/>
+    <polygon fill="#1b1d1f" points="516.8,199.1 738.3,264.3 742.3,242.0 520.9,176.7"/><polygon fill="#121416" points="738.3,264.3 897.7,152.9 901.8,130.5 742.3,242.0"/>
+    <polygon fill="#050607" points="526.7,175.8 741.7,239.2 898.6,129.6 899.9,122.3 743.0,232.0 528.1,168.6"/>
+    <polygon fill="#1b1d1f" points="522.2,169.5 743.6,234.8 747.7,212.4 526.3,147.1"/><polygon fill="#121416" points="743.6,234.8 903.1,123.3 907.2,100.9 747.7,212.4"/>
+    <polygon fill="#0b0c0e" points="522.2,169.5 608.7,195.0 612.7,172.6 526.3,147.1"/>
+    <polygon fill="url(#gloss)" points="526.3,147.1 612.7,172.6 772.2,61.2 685.7,35.7"/>
+    <polygon fill="#a9c0c4" opacity=".20" points="574.1,124.9 639.7,144.2 712.9,93.0 647.3,73.7"/>
+    <polygon fill="url(#matte)" points="612.7,172.6 747.7,212.4 907.2,100.9 772.2,61.2"/>
+    <path fill="none" stroke="#f4ebdd" stroke-opacity=".34" stroke-width="1.4" stroke-linejoin="round" d="M526.3,147.1 747.7,212.4 907.2,100.9M526.3,147.1 685.7,35.7 907.2,100.9"/>
+    <path stroke="#050607" stroke-width="2" d="M607.4,202.2 603.3,224.6"/>
+    <g fill="none" stroke="#f4ebdd" stroke-linecap="round" stroke-linejoin="round">
+      <polyline stroke-width="20" opacity=".07" points="772.2,61.2 612.7,172.6 608.7,195.0"/>
+      <polyline stroke-width="11" opacity=".14" points="772.2,61.2 612.7,172.6 608.7,195.0"/>
+      <polyline stroke-width="4" stroke="#fffaf0" points="772.2,61.2 612.7,172.6 608.7,195.0"/>
+    </g>
+    <g transform="matrix(0.8051 0.2374 -0.5229 0.3655 716.1 170.9)">
+      <path fill="#efe3cc" d="M-58-24l116 2-3 7 4 7-4 7 4 7-3 7 3 8-117-1 4-7-4-7 4-7-4-7 4-7z"/>
+      <text class="tape" y="11" text-anchor="middle">@ps4</text>
+    </g>
+  </g>
+  <text class="note" x="504" y="325">En la PS4 · Ubuntu 26.04</text>
+  <rect class="box" x="504" y="346" width="432" height="82" rx="14" fill="#64432d"/>
+  <g class="line" transform="translate(526 367)"><path d="M4 11h17M31 11h5M4 29h5M19 29h17"/><circle cx="26" cy="11" r="5"/><circle cx="14" cy="29" r="5"/></g>
+  <text class="name" x="580" y="382">Panel</text>
+  <text class="note" x="580" y="411">luz, ventilador, temperatura</text>
+  <rect class="box" x="504" y="440" width="432" height="82" rx="14" fill="none" stroke="#f4ebdd" stroke-opacity=".5" stroke-width="1.6"/>
+  <g class="line" transform="translate(526 461)"><path d="M8 6h24a4 4 0 0 1 4 4v14a4 4 0 0 1-4 4H18l-8 7v-7H8a4 4 0 0 1-4-4V10a4 4 0 0 1 4-4zM12 14h16M12 20h10"/></g>
+  <text class="name" x="580" y="476">T3 Code</text>
+  <text class="note" x="580" y="505">lo instalas tú</text>
+  <rect class="box" x="504" y="534" width="432" height="82" rx="14" fill="none" stroke="#f4ebdd" stroke-opacity=".5" stroke-width="1.6"/>
+  <g class="line" transform="translate(526 555)"><path d="M7 10l10 10L7 30M21 31h13"/></g>
+  <text class="name" x="580" y="570">Claude Code</text>
+  <text class="note" x="580" y="599">hace el trabajo</text>
+  <rect class="box" x="504" y="628" width="432" height="82" rx="14" fill="#64432d"/>
+  <g class="line" transform="translate(526 649)"><rect x="4" y="6" width="32" height="22" rx="3"/><path d="M20 28v7M12 35h16"/></g>
+  <text class="name" x="580" y="664">Pantallas privadas</text>
+  <text class="note" x="580" y="693">una para cada agente</text>
+  <rect class="box" x="504" y="722" width="432" height="82" rx="14" fill="#64432d"/>
+  <g class="line" transform="translate(526 743)"><path d="M4 31V10a3 3 0 0 1 3-3h8l4 5h14a3 3 0 0 1 3 3v16a3 3 0 0 1-3 3H7a3 3 0 0 1-3-3z"/></g>
+  <text class="name" x="580" y="758">Carpeta compartida</text>
+  <text class="note" x="580" y="787">tus archivos, en casa</text>
+
+  <!-- the phone opens the panel, only at home -->
+  <path class="line" stroke-dasharray="1 9" stroke-width="3" d="M74 425V405a18 18 0 0 1 18-18H492"/>
+  <path class="line" d="M482 378l11 9-11 9"/>
+  <text class="note" x="74" y="367">solo en la red de casa</text>
+
+  <!-- phone and computer -->
+  <g class="line">
+    <rect x="49" y="437" width="50" height="88" rx="10"/><path d="M68 515h12"/>
+    <rect x="130" y="447" width="104" height="66" rx="7"/><path d="M118 524h128"/>
+  </g>
+  <path class="message" d="M61 475h26M61 489h14M148 473h48M148 489h26"/>
+  <text class="name" x="48" y="569">Móvil u ordenador</text>
+  <text class="note" x="48" y="600">con T3 Code</text>
+
+  <!-- the path of the message -->
+  <path class="message" d="M262 481H492M480 470l13 11-13 11"/>
+  <text class="name" x="368" y="463" text-anchor="middle">T3 Connect</text>
+  <text class="note" x="368" y="515" text-anchor="middle">en casa o fuera</text>
+  <path class="message" d="M546 511V543m-9-9l9 10 9-10" id="hop"/>
+  <path class="message" d="M504 575H428a22 22 0 0 0-22 22V663a22 22 0 0 1-22 22H206M218 674l-13 11 13 11"/>
+
+  <!-- the models -->
+  <path class="line" d="M74 719a25 25 0 0 1-3-50a34 34 0 0 1 64-15a27 27 0 0 1 37 25a20 20 0 0 1-4 40z"/>
+  <text class="name" x="48" y="765">Modelos de IA</text>
+  <text class="note" x="48" y="796">en la nube, con tu cuenta</text>
+
+  <!-- key -->
+  <rect x="48" y="851" width="26" height="22" rx="6" fill="#64432d"/>
+  <text class="note" x="86" y="870">En este repositorio</text>
+  <rect x="504" y="851" width="26" height="22" rx="6" fill="none" stroke="#f4ebdd" stroke-opacity=".5" stroke-width="1.6"/>
+  <text class="note" x="542" y="870">Fuera de este repositorio</text>
+</svg>

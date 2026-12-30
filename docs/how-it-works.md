@@ -119,4 +119,4 @@ Three steps that you can undo one by one: less data waiting to be written, more 
 
 ## Tests
 
-`make test` runs what can run on any computer. It uses invented disks, folders and commands. `make lint` checks the code. `make test-kernel` tries the guard on a real Linux kernel, and that another account cannot open the screen of an agent; it needs root, and makes its own small disks and screen. The CI of the repository also installs and removes the panel on a machine that is thrown away. It has not run yet, because nothing was published before.
+`make test` runs what can run on any computer. It uses invented disks, folders and commands. `make lint` checks the code. `make test-kernel` tries the guard on a real Linux kernel, and that another account cannot open the screen of an agent; it needs root, and makes its own small disks and screen. The CI of the repository also installs and removes the panel on a machine that is thrown away.

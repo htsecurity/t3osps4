@@ -7,7 +7,7 @@ import unittest
 from tests.helpers import REPO
 
 LONGEST = 800   # lines
-BINARY = (".ttf",)
+BINARY = (".ttf", ".jpg", ".png", ".webp")
 TESTS = "tests/"
 
 

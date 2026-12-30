@@ -1,21 +1,59 @@
-# t3osps4
+<p align="center">
+  <img src="docs/images/cover-es.jpg" width="100%" alt="Una PS4 negra en una mesa de madera, de noche, con la barra de luz encendida. Lleva una etiqueta de papel que pone @ps4, y un trabajador diminuto con casco amarillo saluda sentado en el borde. El texto: No la tires. Dale otra vida.">
+</p>
 
-Convierte una PS4 que ya arranca Linux en un pequeño servidor de casa para agentes de programación. T3 Code y Claude Code funcionan en la consola, y yo los uso desde el móvil.
+<h1 align="center">t3osps4</h1>
+
+<p align="center">
+  Tu PS4 vieja, convertida en un pequeño servidor de casa para agentes de programación.<br>
+  T3 Code y Claude Code funcionan en la consola, y tú los usas desde el móvil.
+</p>
+
+<p align="center">
+  <a href="https://github.com/htsecurity/t3osps4/actions/workflows/ci.yml"><img src="https://github.com/htsecurity/t3osps4/actions/workflows/ci.yml/badge.svg?branch=main" alt="Resultado de las pruebas"></a>
+</p>
+
+<p align="center">
+  <a href="README.md">English</a> · <b>Español</b> · <a href="#instalación">Instalación</a> · <a href="docs/how-it-works.md">Cómo funciona</a> · <a href="#lo-que-no-va-bien">Lo que no va bien</a> · <a href="SECURITY.md">Seguridad</a>
+</p>
 
 **No es oficial.** No tiene relación con T3 Tools ni con Sony, que ni lo avalan ni lo mantienen. Usa partes de [t3os](https://github.com/pingdotgg/t3os) sobre Ubuntu. No es t3os. Los problemas que tengas con esto se cuentan aquí, no a T3 Tools.
 
-**Hace falta una PS4 que ya arranque Ubuntu 26.04.** Aquí no hay jailbreak ni nada que ponga Linux en la consola.
+> [!IMPORTANT]
+> **Hace falta una PS4 que ya arranque Ubuntu 26.04.** Aquí no hay jailbreak ni nada que ponga Linux en la consola.
+>
+> Es la versión 0.1. Sale de lo que tengo montado en mi PS4, pero [esta copia limpia todavía no se ha probado en ninguna](#qué-hay-de-verdad).
 
-*[In English](README.md)*
+<table>
+  <tr>
+    <td width="33%"><img src="docs/images/alive.webp" width="100%" alt="Una PS4 vieja con mucho polvo y «RIP» escrito con el dedo. Un soplido se lleva el polvo, se enciende la luz y le cae una etiqueta que pone @ps4."></td>
+    <td width="33%"><img src="docs/images/agents.webp" width="100%" alt="Cuatro cuartos diminutos dentro del chip de la consola. Unos trabajadores con casco amarillo teclean en sus portátiles; uno toma café y otro duerme sobre la mesa."></td>
+    <td width="33%"><img src="docs/images/light.webp" width="100%" alt="La luz de la PS4 pasa de azul a blanca, naranja y morada, y después se apaga."></td>
+  </tr>
+  <tr>
+    <td align="center"><b>Fuera el polvo</b><br>Una consola que nadie usaba tiene trabajo nuevo</td>
+    <td align="center"><b>Dentro trabajan agentes</b><br>Claude Code, de día o de noche, con T3 Code</td>
+    <td align="center"><b>La luz se apaga</b><br>Desde el móvil, y sigue trabajando</td>
+  </tr>
+</table>
 
-## Qué hay de verdad
+<p align="center"><sub>De mi película sobre ella. Son animaciones en 3D, no fotos de mi consola.</sub></p>
 
-- En mi consola, una PS4: Ubuntu 26.04, T3 Code 0.1.18 y Claude Code. La enlacé una vez y desde entonces la uso con el móvil, en casa y fuera. La luz se apaga desde el móvil: lo he visto con mis ojos.
-- En la PS4 trabajan los agentes, no los modelos de IA. Los modelos están en la nube y van con tu propia cuenta.
-- El panel, las pantallas de los agentes y los ajustes de velocidad salen de lo que tengo montado, limpios, con otros nombres y traducidos. El instalador y el candado de discos son nuevos. **Esta versión todavía no se ha probado en ninguna PS4.** Las cuatro partes se han instalado, usado y quitado, con reinicios por medio, en una máquina virtual con Ubuntu 26.04. Tenía un procesador ARM, así que los programas para el procesador de la PS4 no se han ejecutado ahí. El vigilante del ventilador, que va en `panel`, llegó después, y esta versión solo se ha ejecutado en las pruebas automáticas, con una consola inventada. [Qué se probó](docs/compatibility.md#on-a-virtual-machine) (en inglés).
-- La página de estadísticas también sale de mi consola. Allí es un programa aparte, en Python; aquí está escrita de nuevo en Go, dentro del panel. **Esta versión todavía no se ha probado en ninguna PS4.** Se ha probado en la máquina virtual, que no tiene gráfica ni sensor de temperatura; esas dos cosas solo se han probado con una consola inventada.
-- La película es una animación de lo que hace mi propia consola. Las estadísticas que salen son una grabación de mi consola y un plano lo renderizó ella; las demás pantallas están dibujadas. Las fotos llegan a la carpeta compartida desde la app Archivos del móvil, no desde el panel. El escritorio, Blender con la gráfica de la PS4 y Jellyfin, que pone las pelis, no están en este repositorio.
-- Es la versión 0.1. Un problema de seguridad [queda abierto a propósito](SECURITY.md#what-stays-open-on-purpose) (en inglés): con la parte `agents`, un agente que trabaja en un entorno aislado puede salir de él. Por eso el instalador pregunta antes de ponerla.
+## Cómo funciona
+
+<p align="center">
+  <img src="docs/images/how-es.svg" width="760" alt="Escribes desde el móvil o el ordenador, con T3 Code. T3 Connect lo lleva a la PS4, en casa o fuera. Allí T3 Code se lo pasa a Claude Code, que usa modelos de IA en la nube con tu cuenta. La PS4 tiene además el panel, que solo se abre en la red de casa, una pantalla privada para cada agente y una carpeta compartida. Esas tres cosas están en este repositorio; T3 Code y Claude Code, no.">
+</p>
+
+Le escribes a un agente desde el móvil o el ordenador, en casa o fuera. El agente trabaja en la PS4, en una pantalla para él solo. El modelo de IA que usa está en la nube y va con tu propia cuenta.
+
+## El panel
+
+<p align="center">
+  <img src="docs/images/panel-es.png" width="100%" alt="Tres móviles con el panel: la primera página, las estadísticas en directo con las gráficas del procesador, la gráfica y la temperatura, y los mandos de la luz y el ventilador.">
+</p>
+
+<p align="center"><sub>Son las páginas de verdad, con una consola inventada detrás. <code>make example</code> las abre en tu ordenador, sin PS4.</sub></p>
 
 ## Qué lleva
 
@@ -30,7 +68,7 @@ Cada parte se pone y se quita por separado. La única excepción: `agents` siemp
 
 ## Antes de empezar
 
-1. **Una PS4 que admita jailbreak.** La [guía de la comunidad](https://dionkill.github.io/ps4-linux-tutorial/) cubre del firmware 5.05 al 14.02. Para la 14.04 y la 14.05 han salido jailbreaks públicos en diciembre de 2026, y el de la 14.05 tiene solo unos días. Mira [la lista](docs/compatibility.md#firmware) antes de comprar una de segunda mano, y no actualices la consola.
+1. **Una PS4 que admita jailbreak.** La [guía de la comunidad](https://dionkill.github.io/ps4-linux-tutorial/) cubre del firmware 5.05 al 14.02. Para la 14.04 y la 14.05 han salido jailbreaks públicos en diciembre de 2026, y el de la 14.05 tenía solo unos días cuando escribí esto, el día 29. Mira [la lista](docs/compatibility.md#firmware) antes de comprar una de segunda mano, y no actualices la consola.
 2. **Que tenga Linux, y que sea Ubuntu 26.04.** La guía explica el kernel, el arranque y otras distribuciones, pero no trae un Ubuntu preparado. Su página para [llevar la tuya](https://dionkill.github.io/ps4-linux-tutorial/distrodiy) avisa de que es para gente con experiencia. Es lo más difícil de todo, y aquí no está resuelto. Las piezas públicas que usé yo están en [What mine is made of](docs/compatibility.md#what-mine-is-made-of) (en inglés).
 3. **Un teclado**, red y una cuenta en ese Ubuntu que pueda usar `sudo`.
 4. **Una cuenta o una suscripción para el agente**, como Claude Code. No está incluida en los precios de abajo.
@@ -70,6 +108,26 @@ Sin esa parte, instala tú [Claude Code](https://code.claude.com/docs/en/overvie
 Para quitar una parte: `sudo ./install.sh remove panel`. Vuelven los ficheros que había antes. Los paquetes de Ubuntu, Chrome, Claude Code, Codex y tus cosas se quedan. Si Ubuntu había copiado algún ajuste en sus ficheros de arranque, el instalador te dice la orden que lo quita.
 
 Si no es una PS4 con Ubuntu 26.04, el instalador se niega a instalar, salvo que añadas `--force-test`.
+
+## Qué hay de verdad
+
+- En mi consola, una PS4: Ubuntu 26.04, T3 Code 0.1.18 y Claude Code. La enlacé una vez y desde entonces la uso con el móvil, en casa y fuera. La luz se apaga desde el móvil: lo he visto con mis ojos.
+- En la PS4 trabajan los agentes, no los modelos de IA. Los modelos están en la nube y van con tu propia cuenta.
+- El panel, las pantallas de los agentes y los ajustes de velocidad salen de lo que tengo montado, limpios, con otros nombres y traducidos. El instalador y el candado de discos son nuevos. **Esta versión todavía no se ha probado en ninguna PS4.** Las cuatro partes se han instalado, usado y quitado, con reinicios por medio, en una máquina virtual con Ubuntu 26.04. Tenía un procesador ARM, así que los programas para el procesador de la PS4 no se han ejecutado ahí. El vigilante del ventilador, que va en `panel`, llegó después, y esta versión solo se ha ejecutado en las pruebas automáticas, con una consola inventada. [Qué se probó](docs/compatibility.md#on-a-virtual-machine) (en inglés).
+- La página de estadísticas también sale de mi consola. Allí es un programa aparte, en Python; aquí está escrita de nuevo en Go, dentro del panel. **Esta versión todavía no se ha probado en ninguna PS4.** Se ha probado en la máquina virtual, que no tiene gráfica ni sensor de temperatura; esas dos cosas solo se han probado con una consola inventada.
+- La película es una animación de lo que hace mi propia consola. Las estadísticas que salen son una grabación de mi consola y un plano lo renderizó ella; las demás pantallas están dibujadas. Las fotos llegan a la carpeta compartida desde la app Archivos del móvil, no desde el panel. El escritorio, Blender con la gráfica de la PS4 y Jellyfin, que pone las pelis, no están en este repositorio.
+- Es la versión 0.1. Un problema de seguridad [queda abierto a propósito](SECURITY.md#what-stays-open-on-purpose) (en inglés): con la parte `agents`, un agente que trabaja en un entorno aislado puede salir de él. Por eso el instalador pregunta antes de ponerla.
+
+<table>
+  <tr>
+    <td width="42%"><img src="docs/images/rendered.webp" width="100%" alt="Un modelo gris de la consola se convierte, cuadro a cuadro, en la consola acabada: negra, con su etiqueta @ps4, sobre una base redonda de madera."></td>
+    <td>
+      <b>Esto lo ha dibujado mi PS4.</b><br><br>
+      96 imágenes en 7 minutos con Blender, en su propia gráfica y sin llegar a 64 °C. Cada imagen la dibuja entera: los cuadrados son un efecto de la escena.<br><br>
+      Es un plano de la película; los demás los renderizó un Mac. Blender y el controlador de la gráfica que necesita no están en este repositorio: <a href="THIRD_PARTY.md#on-my-console-but-not-here">lo que tiene mi consola</a> (en inglés).
+    </td>
+  </tr>
+</table>
 
 ## Lo que no va bien
 

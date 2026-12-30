@@ -13,6 +13,8 @@ What was changed in the t3os files, one by one: [agents/CHANGES.md](agents/CHANG
 
 The MIT licence covers the code, not the names. T3 Tools has a [trademark policy](https://github.com/pingdotgg/t3code/blob/main/TRADEMARK.md) for its names and logos. None of its logos is here, and neither is the picture of t3os.
 
+The pictures in `docs/images/` were made for this project. The console in them is a 3D model built from its measurements, without logos. The only thing of others in them is the wood of the desk: [Walnut Veneer](https://polyhaven.com/a/walnut_veneer), from Poly Haven, CC0.
+
 In `agents/`, the guide, the settings of Codex and the look of Openbox are adapted from t3os too; that list says which parts. The rest of this repository was written for this project, under the [MIT licence](LICENSE).
 
 ## Downloaded by the installer
