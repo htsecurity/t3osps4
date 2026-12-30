@@ -140,12 +140,13 @@
 
 .unseen { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
-/* A narrow phone, or one with large text: first 100 has no room beside its name, and then no number has */
+/* A narrow phone, or one with large text: first 100 has no room beside its name, and then no number has.
+   Measured with a wide letter, such as the one of some Linux: with a narrow one there is room to spare. */
 
-@media (min-width: 18.01rem) and (max-width: 22rem) {
+@media (min-width: 19.91rem) and (max-width: 22rem) {
   .reading .figure[data-long] { --figure: 3.6rem; min-height: 4.95rem; } /* as tall as the others, so that nothing moves */
 }
-@media (max-width: 18rem) {
+@media (max-width: 19.9rem) {
   :root { --figure: min(4.5rem, 34vw); }
   .chart { margin-top: 1.1rem; }
   .reading { grid-template: "name" auto "note" auto "figure" auto "chart" auto "axis" auto / minmax(0, 1fr); }

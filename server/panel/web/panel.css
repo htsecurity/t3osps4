@@ -54,7 +54,7 @@
 html {
   background: var(--wall);
   color: var(--ink);
-  font: 1.0625rem/1.5 ui-rounded, "SF Pro Rounded", system-ui, "Segoe UI Variable", "Segoe UI", Roboto, "Liberation Sans", Arial, sans-serif; /* where sans-serif is a wide letter, the names would touch their numbers */
+  font: 1.0625rem/1.5 ui-rounded, "SF Pro Rounded", system-ui, "Segoe UI Variable", "Segoe UI", Roboto, sans-serif;
   text-size-adjust: 100%;
   -webkit-text-size-adjust: 100%;
 }
